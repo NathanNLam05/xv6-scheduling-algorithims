@@ -3,6 +3,7 @@
 #include "memlayout.h"
 #include "riscv.h"
 #include "defs.h"
+#include "redblacktest.h"
 
 volatile static int started = 0;
 
@@ -10,7 +11,10 @@ volatile static int started = 0;
 void
 main()
 {
+  /* The red-black tree test uses a single global node pool, so run it
+   * only on one CPU (the scheduler is configured for a single CPU). */
   if (cpuid() == 0) {
+    redblacktest();
     consoleinit();
     printkinit();
     printk("\n");
