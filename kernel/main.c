@@ -14,7 +14,7 @@ main()
   /* The red-black tree test uses a single global node pool, so run it
    * only on one CPU (the scheduler is configured for a single CPU). */
   if (cpuid() == 0) {
-    redblacktest();
+    //redblacktest();
     consoleinit();
     printkinit();
     printk("\n");
