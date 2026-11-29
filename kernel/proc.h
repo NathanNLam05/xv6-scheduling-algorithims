@@ -89,6 +89,11 @@ struct proc {
   int completion;
   int context_switches;
 
+  // CFS scheduling fields.  vruntime is only modified while the process
+  // is off the run queue; it is the (vruntime, pid) key while queued.
+  uint64 vruntime;  // weighted CPU time consumed by the process
+  int sched_weight; // nice-derived weight (1024 == nice 0)
+
   // p->lock must be held when using these:
   enum procstate state; // Process state
   void *chan;           // If non-zero, sleeping on chan

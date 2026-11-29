@@ -5,10 +5,82 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+#include "rbtree.h"
 
 struct cpu cpus[NCPU];
 
 struct proc proc[NPROC];
+
+// CFS run queue: a red-black tree of the RUNNABLE processes, keyed by
+// (vruntime, pid).  With a single CPU, interrupts are disabled around
+// each tree operation, so no additional lock is needed.
+static rbtree_t runq;
+static uint64 min_vruntime;
+
+// Compare (vruntime, pid).  The pid tie-break makes the key unique, so
+// rbtree_delete() cannot remove the wrong process on a vruntime tie.
+static int
+proc_cmp(const void *a, const void *b)
+{
+  const struct proc *pa = (const struct proc *)a;
+  const struct proc *pb = (const struct proc *)b;
+
+  if (pa->vruntime < pb->vruntime)
+    return -1;
+  if (pa->vruntime > pb->vruntime)
+    return 1;
+  if (pa->pid < pb->pid)
+    return -1;
+  if (pa->pid > pb->pid)
+    return 1;
+  return 0;
+}
+
+static void
+runq_init(void)
+{
+  rbtree_init(&runq, proc_cmp);
+  min_vruntime = 0;
+}
+
+// Refresh the lower bound used when a process enters the queue.  Called
+// with interrupts disabled, just before/after a tree operation.
+static void
+runq_update_min(void)
+{
+  struct proc *first = (struct proc *)rbtree_first(&runq);
+
+  if (first != 0)
+    min_vruntime = first->vruntime;
+}
+
+// Insert a RUNNABLE process into the run queue.  Interrupts must be off.
+static void
+runq_insert(struct proc *p)
+{
+  // Don't let a forked or long-sleeping process starve the others.
+  if (p->vruntime < min_vruntime)
+    p->vruntime = min_vruntime;
+
+  rbtree_insert(&runq, p);
+  runq_update_min();
+}
+
+// Remove a process from the run queue.  Interrupts must be off and
+// p->vruntime must still be the value it was inserted with.
+static void
+runq_remove(struct proc *p)
+{
+  rbtree_delete(&runq, p);
+  runq_update_min();
+}
+
+// Charge "delta" cycles of CPU time as weighted virtual runtime.
+static uint64
+vruntime_delta(uint64 delta, int weight)
+{
+  return (delta * 1024) / (uint64)weight;
+}
 
 struct proc *initproc;
 
@@ -51,6 +123,7 @@ procinit(void)
 
   initlock(&pid_lock, "nextpid");
   initlock(&wait_lock, "wait_lock");
+  runq_init();
   for (p = proc; p < &proc[NPROC]; p++) {
     initlock(&p->lock, "proc");
     p->state = UNUSED;
@@ -129,6 +202,10 @@ found:
   p->arrival = r_time();
   p->duration = 0;
   p->first_run = -1;
+
+  // CFS fields must be reset: proc[] slots are recycled.
+  p->vruntime = min_vruntime;
+  p->sched_weight = 1024; // nice 0
 
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
@@ -231,6 +308,9 @@ userinit(void)
   p->cwd = namei("/");
 
   p->state = RUNNABLE;
+  push_off();
+  runq_insert(p);
+  pop_off();
 
   release(&p->lock);
 }
@@ -304,6 +384,9 @@ kfork(void)
 
   acquire(&np->lock);
   np->state = RUNNABLE;
+  push_off();
+  runq_insert(np);
+  pop_off();
   release(&np->lock);
 
   return pid;
@@ -519,39 +602,57 @@ scheduler(void)
     intr_on();
     intr_off();
 
-    int found = 0;
-    for (p = proc; p < &proc[NPROC]; p++) {
-      acquire(&p->lock);
-      if (p->state == RUNNABLE) {
-        // Switch to chosen process.  It is the process's job
-        // to release its lock and then reacquire it
-        // before jumping back to us.
-        p->state = RUNNING;
-        c->proc = p;
-        int session_start = r_time();
-        p->context_switches = p->context_switches + 1;
-        if (p->first_run == -1) {
-          p->first_run = r_time();
-        }
+    // Pick the runnable process with the smallest vruntime; no scan of
+    // proc[] is needed.  rbtree_first() is the leftmost node.
+    push_off();
+    p = (struct proc *)rbtree_first(&runq);
+    if (p != 0)
+      runq_remove(p);
+    pop_off();
 
-        swtch(&c->context, &p->context);
-
-        // Don't re-enable interrupts on release.
-        mycpu()->intena = 0;
-
-        // Process is done running for now.
-        // It should have changed its p->state before coming back.
-        p->duration += r_time() - session_start;
-
-        c->proc = 0;
-        found = 1;
-      }
-      release(&p->lock);
-    }
-    if (found == 0) {
+    if (p == 0) {
       // nothing to run; stop running on this core until an interrupt.
       asm volatile("wfi");
+      continue;
     }
+
+    acquire(&p->lock);
+    if (p->state != RUNNABLE) {
+      release(&p->lock);
+      continue;
+    }
+
+    // Switch to chosen process.  It is the process's job
+    // to release its lock and then reacquire it
+    // before jumping back to us.
+    p->state = RUNNING;
+    c->proc = p;
+    uint64 session_start = r_time();
+    p->context_switches = p->context_switches + 1;
+    if (p->first_run == -1) {
+      p->first_run = r_time();
+    }
+
+    swtch(&c->context, &p->context);
+
+    // Don't re-enable interrupts on release.
+    mycpu()->intena = 0;
+
+    // Process is done running for now.  It should have changed its
+    // p->state before coming back.  Charge the elapsed time and put
+    // it back on the run queue if it is still runnable.
+    uint64 delta = r_time() - session_start;
+    p->duration += delta;
+    p->vruntime += vruntime_delta(delta, p->sched_weight);
+
+    if (p->state == RUNNABLE) {
+      push_off();
+      runq_insert(p);
+      pop_off();
+    }
+
+    c->proc = 0;
+    release(&p->lock);
   }
 }
 
@@ -589,6 +690,9 @@ yield(void)
 {
   struct proc *p = myproc();
   acquire(&p->lock);
+  // Do not insert here: the scheduler reinserts the process after
+  // swtch() returns, using the vruntime charged for this time slice.
+  // Inserting here as well would put a duplicate node in the tree.
   p->state = RUNNABLE;
   sched();
   release(&p->lock);
@@ -675,6 +779,9 @@ wakeup(void *chan)
       // go to sleep, also set it back to RUNNING.
       if (p->state == SLEEPING) {
         p->state = RUNNABLE;
+        push_off();
+        runq_insert(p);
+        pop_off();
       }
     }
     release(&p->lock);
@@ -699,6 +806,9 @@ kkill(int pid)
       if (p->state == SLEEPING) {
         // Wake process from sleep().
         p->state = RUNNABLE;
+        push_off();
+        runq_insert(p);
+        pop_off();
       }
       release(&p->lock);
       return 0;

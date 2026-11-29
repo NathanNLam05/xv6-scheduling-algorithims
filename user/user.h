@@ -27,6 +27,7 @@ int pause(int);
 int uptime(void);
 int sync(void);
 int childstats(int pid, struct procstats *); // our new systemcall
+int nice(int nice);                          // our second new systemcall
 
 // ulib.c
 int stat(const char *, struct stat *);
