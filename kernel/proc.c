@@ -26,6 +26,9 @@ extern char trampoline[]; // trampoline.S
 // must be acquired before any p->lock.
 struct spinlock wait_lock;
 
+int state = 1;
+struct spinlock random_lock;
+
 // Allocate a page for each process's kernel stack.
 // Map it high in memory, followed by an invalid
 // guard page.
@@ -129,6 +132,7 @@ found:
   p->arrival = r_time();
   p->duration = 0;
   p->first_run = -1;
+  p->tickets = 10;
 
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
@@ -483,6 +487,16 @@ sys_childstats(void)
   //    acquire(&wait_lock);
 }
 
+// Returns a random integer in the range [0, m - 1)
+// Uses linear congruential generator algorithm
+int randint(int m) {
+  if (m < 1) {} // TODO throw error
+  acquire(&random_lock);
+  state = (state * 123456789 + 54727) % m;
+  release(&random_lock);
+  return state;
+}
+
 // Per-CPU process scheduler.
 // Each CPU calls scheduler() after setting itself up.
 // Scheduler never returns.  It loops, doing:
@@ -506,39 +520,86 @@ scheduler(void)
     intr_on();
     intr_off();
 
-    int found = 0;
+    // int found = 0;
+    int total_tickets = 0;
     for (p = proc; p < &proc[NPROC]; p++) {
       acquire(&p->lock);
       if (p->state == RUNNABLE) {
-        // Switch to chosen process.  It is the process's job
-        // to release its lock and then reacquire it
-        // before jumping back to us.
-        p->state = RUNNING;
-        c->proc = p;
-        int session_start = r_time();
-        p->context_switches = p->context_switches + 1;
-        if (p->first_run == -1) {
-          p->first_run = r_time();
-        }
-
-        swtch(&c->context, &p->context);
-
-        // Don't re-enable interrupts on release.
-        mycpu()->intena = 0;
-
-        // Process is done running for now.
-        // It should have changed its p->state before coming back.
-        p->duration += r_time() - session_start;
-
-        c->proc = 0;
-        found = 1;
+          total_tickets += p->tickets;
       }
       release(&p->lock);
     }
-    if (found == 0) {
-      // nothing to run; stop running on this core until an interrupt.
+
+    if (total_tickets == 0) {
       asm volatile("wfi");
+      continue;
     }
+
+    int ticket = randint(total_tickets);
+    int curr_tickets = 0;
+    for (p = proc; p < &proc[NPROC]; p++) {
+      acquire(&p->lock);
+      if (p->state == RUNNABLE) {
+        curr_tickets += p->tickets;
+        if (ticket < curr_tickets) {
+          p->state = RUNNING;
+          c->proc = p;
+          int session_start = r_time();
+          p->context_switches = p->context_switches + 1;
+          if (p->first_run == -1) {
+              p->first_run = r_time();
+          }
+          swtch(&c->context, &p->context);
+
+          // Don't re-enable interrupts on release.
+          mycpu()->intena = 0;
+
+          // Process is done running for now.
+          // It should have changed its p->state before coming back.
+          p->duration += r_time() - session_start;
+
+          c->proc = 0;
+          // found = 1;
+          release(&p->lock);
+          break;
+        }
+      }
+      release(&p->lock);
+    }
+    
+
+    // for (p = proc; p < &proc[NPROC]; p++) {
+    //   acquire(&p->lock);
+    //   if (p->state == RUNNABLE) {
+    //     // Switch to chosen process.  It is the process's job
+    //     // to release its lock and then reacquire it
+    //     // before jumping back to us.
+    //     p->state = RUNNING;
+    //     c->proc = p;
+    //     int session_start = r_time();
+    //     p->context_switches = p->context_switches + 1;
+    //     if (p->first_run == -1) {
+    //       p->first_run = r_time();
+    //     }
+
+    //     swtch(&c->context, &p->context);
+
+    //     // Don't re-enable interrupts on release.
+    //     mycpu()->intena = 0;
+
+    //     // Process is done running for now.
+    //     // It should have changed its p->state before coming back.
+    //     p->duration += r_time() - session_start;
+
+    //     c->proc = 0;
+    //     found = 1;
+    //   }
+    //   release(&p->lock);
+    // }
+    // if (found == 0) {
+    //   // nothing to run; stop running on this core until an interrupt.
+    //   asm volatile("wfi");
+    // }
   }
 }
 

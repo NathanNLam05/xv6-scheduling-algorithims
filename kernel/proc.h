@@ -89,6 +89,9 @@ struct proc {
   int completion;
   int context_switches;
 
+  // Field for lottery scheduling algorithm
+  int tickets;
+
   // p->lock must be held when using these:
   enum procstate state; // Process state
   void *chan;           // If non-zero, sleeping on chan
