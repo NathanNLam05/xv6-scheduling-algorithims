@@ -98,7 +98,7 @@ void            sleep_prepare(void*);
 void            sleep(void);
 void            userinit(void);
 int             kwait(uint64);
-int             childstats(uint64);
+//int             childstats(uint64);
 int             chticket(struct proc* proc, int tickets);
 void            wakeup(void*);
 void            yield(void);
