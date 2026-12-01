@@ -22,3 +22,4 @@
 #define SYS_close      21
 #define SYS_sync       22
 #define SYS_childstats 23 // our syscall to get statistics from a child
+#define SYS_chticket   24 // syscall to change the tickets allocated to a process

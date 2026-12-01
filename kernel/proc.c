@@ -487,6 +487,14 @@ sys_childstats(void)
   //    acquire(&wait_lock);
 }
 
+int sys_chticket(struct proc *proc, int tickets) {
+  if (tickets < 0) { return -1; }
+  acquire(&proc->lock);
+  proc->tickets = tickets;
+  release(&proc->lock);
+  return 0;
+}
+
 // Returns a random integer in the range [0, m - 1)
 // Uses linear congruential generator algorithm
 int randint(int m) {

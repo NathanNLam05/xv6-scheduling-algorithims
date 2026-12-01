@@ -26,6 +26,7 @@ int pause(int);
 int uptime(void);
 int sync(void);
 int childstats(void); // our new systemcall
+int chticket(int *, int tickets);
 
 // ulib.c
 int stat(const char *, struct stat *);
