@@ -223,9 +223,6 @@ proc_freepagetable(pagetable_t pagetable, uint64 sz)
 
 //mlfq helper function
 void mlfq_helper(struct proc *p){
-  if (!holding(&p->lock)){
-    panic("no lock");
-  }
   p->position = nextpos;
   nextpos += 1;
 }
@@ -466,11 +463,9 @@ scheduler(void)
         last_boost = num_ticks;
       for (bp = proc; bp < &proc[NPROC]; bp++) {
         acquire(&bp->lock);
-        if (bp->state != UNUSED){
           bp->priority = 0;
           bp->vruntime = 0;
           bp->qruntime = 0;
-        }
         release(&bp->lock);
       }
 
@@ -488,7 +483,7 @@ scheduler(void)
       release(&bp->lock);
     }
       if (p!= 0){
-        acquire(&p->lock);
+      acquire(&p->lock);
       
       if (p->state == RUNNABLE) {
         // Switch to chosen process.  It is the process's job
