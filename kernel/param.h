@@ -12,3 +12,7 @@
 #define FSSIZE      2000              // size of file system in blocks
 #define MAXPATH     128               // maximum file path name
 #define USERSTACK   1                 // user stack pages
+#define PRIORITY_BOOST_INTERVAL 67
+#define TIME_QUANTAM 4
+#define TIME_ALLOTMENT 4
+#define NUM_QUEUES 4
