@@ -124,6 +124,12 @@ allocproc(void)
 found:
   p->pid = allocpid();
   p->state = USED;
+
+  p->context_switches = 0;
+  p->arrival = r_time();
+  p->duration = 0;
+  p->first_run = -1;
+
   p->priority = 0;
   p-> vruntime = 0;
   p-> qruntime = 0;
@@ -341,6 +347,8 @@ kexit(int status)
 {
   struct proc *p = myproc();
 
+  p->completion = r_time();
+
   if (p == initproc)
     panic("init exiting");
 
@@ -432,6 +440,77 @@ kwait(uint64 addr)
   }
 }
 
+// Scheduling information for the process
+struct procstats {
+  int arrival;
+  int first_run;
+  int duration;
+  int completion;
+  int context_switches;
+};
+
+// scan children for zombies, takes in the address of a chidlstats struct (for now it just prints) each and then returns the number of children that are zombies
+uint64
+sys_childstats(void)
+{
+  int pid;
+  uint64 addr;
+  struct procstats stats;
+
+  struct proc *p = myproc();
+  struct proc *pp;
+  // int havekids, pid;
+  //  int numzombies;
+
+  // load arguments
+  argint(0, &pid);
+  argaddr(1, &addr);
+  acquire(&wait_lock);
+
+  // Scan through table looking for children that are zombies
+  //  numzombies = 0;
+  //  havekids = 0;
+  for (pp = proc; pp < &proc[NPROC]; pp++) {
+    if (pp->pid == pid && pp->state == ZOMBIE) {
+      // make sure the child isn't still in exit() or swtch().
+      acquire(&pp->lock);
+      stats.arrival = pp->arrival;
+      stats.completion = pp->completion;
+      stats.duration = pp->duration;
+      stats.first_run = pp->first_run;
+      stats.context_switches = pp->context_switches;
+      copyout(p->pagetable, p->sz, addr, (char *)&stats, sizeof(stats));
+
+      //     havekids = 1;
+      //      if (pp->state == ZOMBIE) {
+      //        numzombies++;
+      // Found one.
+      //      pid = pp->pid;
+
+      //       printk("hit childstats for process %d:\n- %d %d %d %d %d", pp->pid,
+      //              pp->arrival, pp->completion, pp->duration, pp->first_run,
+      //              pp->context_switches);
+      release(&pp->lock);
+      release(&wait_lock);
+      return 0;
+    }
+  }
+  release(&wait_lock);
+  return -1;
+}
+
+//    // No point waiting if we don't have any children.
+//    if (!havekids || killed(p)) {
+//      release(&wait_lock);
+//      return -1;
+//    }
+//
+//    // Wait for a child to exit.
+//    sleep_prepare(p); //DOC: wait-sleep
+//    release(&wait_lock);
+//    sleep();
+//    acquire(&wait_lock);
+
 // Per-CPU process scheduler.
 // Each CPU calls scheduler() after setting itself up.
 // Scheduler never returns.  It loops, doing:
@@ -491,6 +570,12 @@ scheduler(void)
         // before jumping back to us.
         p->state = RUNNING;
         c->proc = p;
+        int session_start = r_time();
+        p->context_switches = p->context_switches + 1;
+        if (p->first_run == -1) {
+          p->first_run = r_time();
+        }
+
         swtch(&c->context, &p->context);
 
         // Don't re-enable interrupts on release.
@@ -498,6 +583,8 @@ scheduler(void)
 
         // Process is done running for now.
         // It should have changed its p->state before coming back.
+        p->duration += r_time() - session_start;
+
         c->proc = 0;
         found = 1;
       }
@@ -533,6 +620,7 @@ sched(void)
     panic("sched interruptible");
 
   intena = mycpu()->intena;
+  p->context_switches = p->context_switches + 1;
   swtch(&p->context, &mycpu()->context);
   mycpu()->intena = intena;
 }
