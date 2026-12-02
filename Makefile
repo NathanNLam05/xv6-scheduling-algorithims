@@ -139,6 +139,7 @@ UPROGS=\
 	$U/_forktest2\
 	$U/_forktest3\
 	$U/_fifotest\
+	$U/_sjftest\
 	$U/_grep\
 	$U/_init\
 	$U/_kill\

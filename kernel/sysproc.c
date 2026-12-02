@@ -110,3 +110,19 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+uint64
+sys_setjoblen(void)
+{
+  int n;
+  struct proc *p = myproc();
+
+  argint(0, &n);
+  if (n <= 0)
+    return -1;
+
+  acquire(&p->lock);
+  p->job_length = n;
+  release(&p->lock);
+  return 0;
+}

@@ -82,7 +82,7 @@ usertrap(void)
     kexit(-1);
 
   // give up the CPU if this is a timer interrupt.
-  #ifndef SCHED_FIFO
+  #ifdef SCHED_RR
   if (which_dev == 2)
     yield();
   #endif
@@ -155,7 +155,7 @@ kerneltrap()
   }
 
   // give up the CPU if this is a timer interrupt.
-  #ifndef SCHED_FIFO
+  #ifdef SCHED_RR
   if (which_dev == 2 && myproc() != 0)
     yield();
   #endif
