@@ -26,8 +26,7 @@ extern char trampoline[]; // trampoline.S
 // must be acquired before any p->lock.
 struct spinlock wait_lock;
 
-int state = 1;
-struct spinlock random_lock;
+uint64 state = 1;
 
 // Allocate a page for each process's kernel stack.
 // Map it high in memory, followed by an invalid
@@ -512,14 +511,12 @@ int sys_settickets(struct proc *proc, int tickets) {
   return 0;
 }
 
-// Returns a random integer in the range [0, m - 1)
+// Returns a random integer in the range [0, m)
 // Uses linear congruential generator algorithm
 int randint(int m) {
-  if (m < 1) {} // TODO throw error
-  acquire(&random_lock);
-  state = (state * 123456789 + 54727) % m;
-  release(&random_lock);
-  return state;
+  if (m < 1) return -1;
+  state = state * 45235423198u + 5408426578u;
+  return (int)(state % m);
 }
 
 // Per-CPU process scheduler.
