@@ -486,11 +486,26 @@ sys_childstats(void)
   }
   release(&wait_lock);
   return -1;
+
+  //    // No point waiting if we don't have any children.
+  //    if (!havekids || killed(p)) {
+  //      release(&wait_lock);
+  //      return -1;
+  //    }
+  //
+  //    // Wait for a child to exit.
+  //    sleep_prepare(p); //DOC: wait-sleep
+  //    release(&wait_lock);
+  //    sleep();
+  //    acquire(&wait_lock);
 }
 
+// System call to change the number of tickets a process is allocated
+int sys_settickets(struct proc *proc, int tickets) {
 
-int sys_chticket(struct proc *proc, int tickets) {
-  if (tickets < 0) { return -1; }
+  // tickets must be positive
+  if (tickets < 1) return -1;
+
   acquire(&proc->lock);
   proc->tickets = tickets;
   release(&proc->lock);
