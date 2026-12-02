@@ -88,6 +88,7 @@ struct proc {
   int duration;
   int completion;
   int context_switches;
+  int job_length; // need for sjf
 
   // p->lock must be held when using these:
   enum procstate state; // Process state
