@@ -502,14 +502,15 @@ sys_childstats(void)
 }
 
 // System call to change the number of tickets a process is allocated
-int sys_settickets(struct proc *proc, int tickets) {
+int settickets(int tickets) {
 
   // tickets must be positive
   if (tickets < 1) return -1;
 
-  acquire(&proc->lock);
-  proc->tickets = tickets;
-  release(&proc->lock);
+  struct proc *p = myproc();
+  acquire(&p->lock);
+  p->tickets = tickets;
+  release(&p->lock);
   return 0;
 }
 
