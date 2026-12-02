@@ -1,0 +1,4 @@
+AI was used to help me with writing the code for the test cases. The concept of the test cases were my own ideas.
+test case 1 is a short job and a long job
+test case 2 has jobs of the same priority to make sure RR still works properly
+test case 3 has a lot of jobs that would prevent the long job from running all the way.

@@ -153,6 +153,9 @@ UPROGS=\
 	$U/_dorphan\
 	$U/_sync\
 	$U/_print5\
+	$U/_mlfq1\
+	$U/_mlfqRR\
+	$U/_mlfqBoost\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
