@@ -78,7 +78,10 @@ CFLAGS += -fno-builtin-free
 CFLAGS += -fno-builtin-memcpy -Wno-main
 CFLAGS += -fno-builtin-printf -fno-builtin-fprintf -fno-builtin-vprintf
 CFLAGS += -I.
+SCHED ?= RR
+CFLAGS += -DSCHED_$(SCHED)
 CFLAGS += $(shell $(CC) -fno-stack-protector -E -x c /dev/null >/dev/null 2>&1 && echo -fno-stack-protector)
+
 
 # Disable PIE when possible (for Ubuntu 16.10 toolchain)
 ifneq ($(shell $(CC) -dumpspecs 2>/dev/null | grep -e '[^f]no-pie'),)
@@ -135,6 +138,7 @@ UPROGS=\
 	$U/_forktest\
 	$U/_forktest2\
 	$U/_forktest3\
+	$U/_fifotest\
 	$U/_grep\
 	$U/_init\
 	$U/_kill\

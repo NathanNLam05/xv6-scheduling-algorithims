@@ -519,6 +519,47 @@ scheduler(void)
     intr_on();
     intr_off();
 
+    #ifdef SCHED_FIFO
+    struct proc *best = 0;
+    int best_arrival = 0;
+    int best_pid = 0;
+
+    for (p = proc; p < &proc[NPROC]; p++) {
+      acquire(&p->lock);
+      if (p->state == RUNNABLE) {
+        if (best == 0 || p->arrival < best_arrival ||
+            (p->arrival == best_arrival && p->pid < best_pid)) {
+          best = p;
+          best_arrival = p->arrival;
+          best_pid = p->pid;
+        }
+      }
+      release(&p->lock);
+    }
+        if (best == 0) {
+      asm volatile("wfi"); // nothing to run so wait for an interrupt
+      continue;
+    }
+
+    acquire(&best->lock);
+    if (best->state == RUNNABLE) { // another CPU may have taken it
+      best->state = RUNNING;
+      c->proc = best;
+      int session_start = r_time();
+      best->context_switches = best->context_switches + 1;
+      if (best->first_run == -1) {
+        best->first_run = r_time();
+      }
+
+      swtch(&c->context, &best->context);
+
+      mycpu()->intena = 0;
+      best->duration += r_time() - session_start;
+      c->proc = 0;
+    }
+    release(&best->lock);
+    #else
+
     int found = 0;
     for (p = proc; p < &proc[NPROC]; p++) {
       acquire(&p->lock);
@@ -552,6 +593,7 @@ scheduler(void)
       // nothing to run; stop running on this core until an interrupt.
       asm volatile("wfi");
     }
+    #endif
   }
 }
 
