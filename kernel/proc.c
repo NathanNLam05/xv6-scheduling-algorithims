@@ -518,8 +518,8 @@ int settickets(int tickets) {
 // Uses linear congruential generator algorithm
 int randint(int m) {
   if (m < 1) return -1;
-  state = state * 45235423198u + 5408426578u;
-  return (int)(state % m);
+  state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+  return (int)((state >> 33) % m);
 }
 
 // Per-CPU process scheduler.

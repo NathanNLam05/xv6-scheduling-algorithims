@@ -58,24 +58,15 @@ lottery_test2(void)
         pause(100);
         struct procstats results[10]; // = malloc(sizeof(struct procstats));
 
-        // int fd = open("logfile.txt", -1);
-        // if (fd < 0) exit(-1); 
         for (int i = 0; i < NUM_PROCESS; i++) {
             childstats(pids[i], &results[i]);
             wait(&pids[i]);
             struct procstats result = results[i];
-            // fprintf(
-            //     fd,
-            //     "workload=%d, tickets=%d, arrival=%d first_run=%d duration=%d completion=%d context_switches=%d\n",
-            //     workload[i], tickets[r][i], result.arrival, result.first_run, result.duration, result.completion,
-            //     result.context_switches
-            // );
             printf(
                 "run=%d, workload=%d, tickets=%d, arrival=%d first_run=%d duration=%d completion=%d context_switches=%d\n",
                 r, workload[r][i], tickets[r][i], result.arrival, result.first_run, result.duration, result.completion,
                 result.context_switches
             );
-            // close(fd);
         }
     }
     return;
