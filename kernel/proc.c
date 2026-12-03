@@ -6,6 +6,8 @@
 #include "proc.h"
 #include "defs.h"
 
+#define DEFAULT_TICKETS 1
+
 struct cpu cpus[NCPU];
 
 struct proc proc[NPROC];
@@ -25,6 +27,8 @@ extern char trampoline[]; // trampoline.S
 // memory model when using p->parent.
 // must be acquired before any p->lock.
 struct spinlock wait_lock;
+
+uint64 state = 1;
 
 // Allocate a page for each process's kernel stack.
 // Map it high in memory, followed by an invalid
@@ -129,6 +133,7 @@ found:
   p->arrival = r_time();
   p->duration = 0;
   p->first_run = -1;
+  p->tickets = DEFAULT_TICKETS;
 
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
@@ -482,19 +487,40 @@ sys_childstats(void)
   }
   release(&wait_lock);
   return -1;
+
+  //    // No point waiting if we don't have any children.
+  //    if (!havekids || killed(p)) {
+  //      release(&wait_lock);
+  //      return -1;
+  //    }
+  //
+  //    // Wait for a child to exit.
+  //    sleep_prepare(p); //DOC: wait-sleep
+  //    release(&wait_lock);
+  //    sleep();
+  //    acquire(&wait_lock);
 }
 
-//    // No point waiting if we don't have any children.
-//    if (!havekids || killed(p)) {
-//      release(&wait_lock);
-//      return -1;
-//    }
-//
-//    // Wait for a child to exit.
-//    sleep_prepare(p); //DOC: wait-sleep
-//    release(&wait_lock);
-//    sleep();
-//    acquire(&wait_lock);
+// System call to change the number of tickets a process is allocated
+int settickets(int tickets) {
+
+  // tickets must be positive
+  if (tickets < 1) return -1;
+
+  struct proc *p = myproc();
+  acquire(&p->lock);
+  p->tickets = tickets;
+  release(&p->lock);
+  return 0;
+}
+
+// Returns a random integer in the range [0, m)
+// Uses linear congruential generator algorithm
+int randint(int m) {
+  if (m < 1) return -1;
+  state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+  return (int)((state >> 33) % m);
+}
 
 // Per-CPU process scheduler.
 // Each CPU calls scheduler() after setting itself up.
@@ -519,38 +545,56 @@ scheduler(void)
     intr_on();
     intr_off();
 
-    int found = 0;
+    // Get total ticket count of runnable processes
+    int total_tickets = 0;
     for (p = proc; p < &proc[NPROC]; p++) {
       acquire(&p->lock);
       if (p->state == RUNNABLE) {
-        // Switch to chosen process.  It is the process's job
-        // to release its lock and then reacquire it
-        // before jumping back to us.
-        p->state = RUNNING;
-        c->proc = p;
-        int session_start = r_time();
-        p->context_switches = p->context_switches + 1;
-        if (p->first_run == -1) {
-          p->first_run = r_time();
-        }
-
-        swtch(&c->context, &p->context);
-
-        // Don't re-enable interrupts on release.
-        mycpu()->intena = 0;
-
-        // Process is done running for now.
-        // It should have changed its p->state before coming back.
-        p->duration += r_time() - session_start;
-
-        c->proc = 0;
-        found = 1;
+        total_tickets += p->tickets;
       }
       release(&p->lock);
     }
-    if (found == 0) {
-      // nothing to run; stop running on this core until an interrupt.
+    
+    // nothing to run; stop running on this core until an interrupt.
+    if (total_tickets == 0) {
       asm volatile("wfi");
+      continue;
+    }
+
+    // select winning ticket
+    int ticket = randint(total_tickets);
+
+    // look through the process list until we find the winning ticket
+    int curr_tickets = 0;
+    for (p = proc; p < &proc[NPROC]; p++) {
+      acquire(&p->lock);
+      if (p->state == RUNNABLE) {
+        curr_tickets += p->tickets;
+
+        if (ticket < curr_tickets) { // found winning ticket
+          p->state = RUNNING;
+          c->proc = p;
+          int session_start = r_time();
+          p->context_switches = p->context_switches + 1;
+          if (p->first_run == -1) {
+              p->first_run = r_time();
+          }
+
+          swtch(&c->context, &p->context);
+
+          // Don't re-enable interrupts on release.
+          mycpu()->intena = 0;
+
+          // Process is done running for now.
+          // It should have changed its p->state before coming back.
+          p->duration += r_time() - session_start;
+
+          c->proc = 0;
+          release(&p->lock);
+          break;
+        }
+      }
+      release(&p->lock);
     }
   }
 }
