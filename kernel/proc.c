@@ -14,7 +14,7 @@ struct proc *initproc;
 
 int nextpid = 1;
 struct spinlock pid_lock;
-
+int nextpos = 67;
 extern void forkret(void);
 static void freeproc(struct proc *p);
 
@@ -130,6 +130,10 @@ found:
   p->duration = 0;
   p->first_run = -1;
 
+  p->priority = 0;
+  p-> vruntime = 0;
+  p-> qruntime = 0;
+  p-> position = 0;
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
     freeproc(p);
@@ -172,6 +176,10 @@ freeproc(struct proc *p)
   p->chan = 0;
   p->killed = 0;
   p->xstate = 0;
+  p->priority = 0;
+  p-> vruntime = 0;
+  p-> qruntime = 0;
+  p->position =0;
   p->state = UNUSED;
 }
 
@@ -219,6 +227,12 @@ proc_freepagetable(pagetable_t pagetable, uint64 sz)
   uvmfree(pagetable, sz);
 }
 
+//mlfq helper function
+void mlfq_helper(struct proc *p){
+  p->position = nextpos;
+  nextpos += 1;
+}
+
 // Set up first user process.
 void
 userinit(void)
@@ -231,7 +245,7 @@ userinit(void)
   p->cwd = namei("/");
 
   p->state = RUNNABLE;
-
+  mlfq_helper(p);
   release(&p->lock);
 }
 
@@ -304,6 +318,7 @@ kfork(void)
 
   acquire(&np->lock);
   np->state = RUNNABLE;
+  mlfq_helper(np);
   release(&np->lock);
 
   return pid;
@@ -507,7 +522,9 @@ void
 scheduler(void)
 {
   struct proc *p;
+  struct proc *bp;
   struct cpu *c = mycpu();
+  static uint last_boost = 0;
 
   c->proc = 0;
   for (;;) {
@@ -518,10 +535,35 @@ scheduler(void)
     // and wfi.
     intr_on();
     intr_off();
+    acquire(&tickslock);
+    uint num_ticks = ticks;
+    release(&tickslock);
+    if (num_ticks - last_boost > PRIORITY_BOOST_INTERVAL) {
+        last_boost = num_ticks;
+      for (bp = proc; bp < &proc[NPROC]; bp++) {
+        acquire(&bp->lock);
+          bp->priority = 0;
+          bp->vruntime = 0;
+          bp->qruntime = 0;
+        release(&bp->lock);
+      }
+
+    }
 
     int found = 0;
-    for (p = proc; p < &proc[NPROC]; p++) {
+    p = 0;
+    for (bp = proc; bp < &proc[NPROC]; bp++) {
+      acquire(&bp->lock);
+      if (bp->state == RUNNABLE) {
+        if (p == 0 || bp->priority < p->priority || ((bp->priority == p->priority) && (bp->position < p->position))){
+          p = bp;
+        }
+      }
+      release(&bp->lock);
+    }
+      if (p!= 0){
       acquire(&p->lock);
+      
       if (p->state == RUNNABLE) {
         // Switch to chosen process.  It is the process's job
         // to release its lock and then reacquire it
@@ -547,7 +589,7 @@ scheduler(void)
         found = 1;
       }
       release(&p->lock);
-    }
+      }
     if (found == 0) {
       // nothing to run; stop running on this core until an interrupt.
       asm volatile("wfi");
@@ -589,6 +631,20 @@ yield(void)
 {
   struct proc *p = myproc();
   acquire(&p->lock);
+
+  p->vruntime += 1;
+  p->qruntime += 1;
+  if (p->vruntime >= TIME_ALLOTMENT) {
+    p->vruntime = 0;
+    p->qruntime = 0;
+    if (p->priority < NUM_QUEUES - 1){
+      p->priority += 1;
+    }
+    mlfq_helper(p);
+  } else if (p->qruntime >= TIME_QUANTAM) {
+    p->qruntime = 0;
+    mlfq_helper(p);
+  }
   p->state = RUNNABLE;
   sched();
   release(&p->lock);
@@ -675,6 +731,7 @@ wakeup(void *chan)
       // go to sleep, also set it back to RUNNING.
       if (p->state == SLEEPING) {
         p->state = RUNNABLE;
+        mlfq_helper(p);
       }
     }
     release(&p->lock);
@@ -699,6 +756,7 @@ kkill(int pid)
       if (p->state == SLEEPING) {
         // Wake process from sleep().
         p->state = RUNNABLE;
+        mlfq_helper(p);
       }
       release(&p->lock);
       return 0;
