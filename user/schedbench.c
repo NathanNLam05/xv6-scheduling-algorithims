@@ -16,9 +16,10 @@ struct procstats {
   int context_switches;
 };
 
-static const int work[N]    = {160000000, 6000000, 100000000, 3000000, 140000000, 15000000};
-static const int tickets[N] = {10,        100,     50,        200,     20,        80};
-static const int nices[N]   = {5,         -5,      0,         -10,     10,        0};
+static const int work[N] = {160000000, 6000000,   100000000,
+                            3000000,   140000000, 15000000};
+static const int tickets[N] = {10, 100, 50, 200, 5, 80};
+static const int nices[N] = {5, -5, 0, -10, 10, 0};
 
 struct algo_info {
   int id;
@@ -26,12 +27,8 @@ struct algo_info {
 };
 
 static const struct algo_info algos[] = {
-  {SCHED_RR,      "RR"},
-  {SCHED_SJF,     "SJF"},
-  {SCHED_FIFO,    "FIFO"},
-  {SCHED_LOTTERY, "LOTTERY"},
-  {SCHED_CFS,     "CFS"},
-  {SCHED_MLFQ,    "MLFQ"},
+  {SCHED_RR, "RR"},           {SCHED_SJF, "SJF"}, {SCHED_FIFO, "FIFO"},
+  {SCHED_LOTTERY, "LOTTERY"}, {SCHED_CFS, "CFS"}, {SCHED_MLFQ, "MLFQ"},
 };
 
 static void
