@@ -247,12 +247,12 @@ static const struct job_spec cfs_worst_jobs[5] = {
 // 12. MLFQ worst-case: job 0 demotes to queue 1, then sequential <4-tick jobs
 //     monopolize queue 0 while total ticks stay below PRIORITY_BOOST_INTERVAL.
 static const struct job_spec mlfq_worst_jobs[6] = {
-  {140000000, 10, 0, 0, 0},
-  {70000000,  10, 0, 0, 0},
-  {70000000,  10, 0, 0, 0},
-  {70000000,  10, 0, 0, 0},
-  {70000000,  10, 0, 0, 0},
-  {70000000,  10, 0, 0, 0},
+  {1750000000, 10, 0, 0, 0},
+  {70000000,   10, 0, 0, 0},
+  {70000000,   10, 0, 0, 0},
+  {70000000,   10, 0, 0, 0},
+  {70000000,   10, 0, 0, 0},
+  {70000000,   10, 0, 0, 0},
 };
 
 static void
@@ -284,8 +284,8 @@ run_mlfq_worst(void)
       exit(0);
     }
 
-    // Allow job 0 (>4 ticks) to demote in MLFQ before queue-0 jobs arrive.
-    pause(5);
+    // Allow job 0 (>32 ticks) to demote in MLFQ before queue-0 jobs arrive.
+    pause(35);
 
     for (int k = 1; k < 6; k++) {
       if (algo->id == SCHED_SJF)
