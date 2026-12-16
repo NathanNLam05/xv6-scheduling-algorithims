@@ -28,12 +28,12 @@ lottery_test1(void)
     int tickets[NUM_TEST][NUM_PROCESS] = {{1, 1}, {1, 2}, {1, 4}, {1, 10}, {1, 100}, {1, 10000}};
     for (int r = 0; r < NUM_TEST; r++) {
         for (int n = 0; n < NUM_PROCESS; n++) {
+            settickets(tickets[r][n]);
             pids[n] = fork();
             if (pids[n] < 0) {
                 break;
             }
             if (pids[n] == 0) {
-                settickets(tickets[r][n]);
                 volatile uint64 x = 1;
                 for (int m = 0; m < workload[n]; m++) x = x * 5423994372189u + 6795312318469u;
 

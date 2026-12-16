@@ -41,13 +41,13 @@ lottery_test2(void)
     };
     for (int r = 0; r < NUM_TEST; r++) {
         for (int n = 0; n < NUM_PROCESS; n++) {
+            settickets(tickets[r][n]);
             pids[n] = fork();
             if (pids[n] < 0) {
                 print("Fork Failed\n");
                 break;
             }
             if (pids[n] == 0) {
-                settickets(tickets[r][n]);
                 volatile uint64 x = 1;
                 for (int m = 0; m < workload[r][n]; m++) x = x * 5423994372189u + 6795312318469u;
 
