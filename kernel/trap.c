@@ -5,6 +5,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+#include "sched.h"
 
 struct spinlock tickslock;
 uint ticks;
@@ -82,7 +83,7 @@ usertrap(void)
     kexit(-1);
 
   // give up the CPU if this is a timer interrupt.
-  if (which_dev == 2)
+  if (which_dev == 2 && sched_algo != SCHED_SJF && sched_algo != SCHED_FIFO)
     yield();
 
   prepare_return();
@@ -154,7 +155,8 @@ kerneltrap()
   }
 
   // give up the CPU if this is a timer interrupt.
-  if (which_dev == 2 && myproc() != 0)
+  if (which_dev == 2 && myproc() != 0 &&
+      sched_algo != SCHED_SJF && sched_algo != SCHED_FIFO)
     yield();
 
   // the yield() may have caused some traps to occur,

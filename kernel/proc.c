@@ -5,10 +5,107 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+#include "sched.h"
+#include "rbtree.h"
+
+#define DEFAULT_TICKETS 1
+
+int sched_algo = SCHED_RR;
 
 struct cpu cpus[NCPU];
 
 struct proc proc[NPROC];
+
+// Lottery PRNG state
+static uint64 lcg_state = 1;
+
+// MLFQ scheduling state
+static int nextpos = 67;
+static uint mlfq_last_boost = 0;
+
+// CFS run queue: a red-black tree of the RUNNABLE processes, keyed by
+// (vruntime, pid).  With a single CPU, interrupts are disabled around
+// each tree operation, so no additional lock is needed.
+static rbtree_t runq;
+static uint64 min_vruntime;
+
+static int
+proc_cmp(const void *a, const void *b)
+{
+  const struct proc *pa = (const struct proc *)a;
+  const struct proc *pb = (const struct proc *)b;
+
+  if (pa->vruntime < pb->vruntime)
+    return -1;
+  if (pa->vruntime > pb->vruntime)
+    return 1;
+  if (pa->pid < pb->pid)
+    return -1;
+  if (pa->pid > pb->pid)
+    return 1;
+  return 0;
+}
+
+static void
+runq_init(void)
+{
+  rbtree_init(&runq, proc_cmp);
+  min_vruntime = 0;
+}
+
+static void
+runq_update_min(void)
+{
+  struct proc *first = (struct proc *)rbtree_first(&runq);
+
+  if (first != 0)
+    min_vruntime = first->vruntime;
+}
+
+static void
+runq_insert(struct proc *p)
+{
+  if (p->vruntime < min_vruntime)
+    p->vruntime = min_vruntime;
+
+  rbtree_insert(&runq, p);
+  runq_update_min();
+}
+
+static void
+runq_remove(struct proc *p)
+{
+  rbtree_delete(&runq, p);
+  runq_update_min();
+}
+
+static uint64
+vruntime_delta(uint64 delta, int weight)
+{
+  return (delta * 1024) / (uint64)weight;
+}
+
+static void
+mlfq_helper(struct proc *p)
+{
+  p->position = nextpos;
+  nextpos += 1;
+}
+
+// Transition p to RUNNABLE and update active scheduler queue metadata.
+// Caller must hold p->lock.
+static void
+mark_runnable(struct proc *p)
+{
+  p->state = RUNNABLE;
+  if (sched_algo == SCHED_CFS) {
+    push_off();
+    runq_insert(p);
+    pop_off();
+  } else if (sched_algo == SCHED_MLFQ) {
+    mlfq_helper(p);
+  }
+}
 
 struct proc *initproc;
 
@@ -51,6 +148,7 @@ procinit(void)
 
   initlock(&pid_lock, "nextpid");
   initlock(&wait_lock, "wait_lock");
+  runq_init();
   for (p = proc; p < &proc[NPROC]; p++) {
     initlock(&p->lock, "proc");
     p->state = UNUSED;
@@ -129,6 +227,14 @@ found:
   p->arrival = r_time();
   p->duration = 0;
   p->first_run = -1;
+  p->job_length = 1;
+  p->tickets = DEFAULT_TICKETS;
+  p->vruntime = min_vruntime;
+  p->sched_weight = 1024; // nice 0
+  p->priority = 0;
+  p->mlfq_vruntime = 0;
+  p->qruntime = 0;
+  p->position = 0;
 
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
@@ -172,6 +278,10 @@ freeproc(struct proc *p)
   p->chan = 0;
   p->killed = 0;
   p->xstate = 0;
+  p->priority = 0;
+  p->mlfq_vruntime = 0;
+  p->qruntime = 0;
+  p->position = 0;
   p->state = UNUSED;
 }
 
@@ -230,7 +340,7 @@ userinit(void)
 
   p->cwd = namei("/");
 
-  p->state = RUNNABLE;
+  mark_runnable(p);
 
   release(&p->lock);
 }
@@ -279,6 +389,8 @@ kfork(void)
     return -1;
   }
   np->sz = p->sz;
+  np->job_length = p->job_length;
+  np->tickets = p->tickets;
 
   // copy saved user registers.
   *(np->trapframe) = *(p->trapframe);
@@ -303,7 +415,7 @@ kfork(void)
   release(&wait_lock);
 
   acquire(&np->lock);
-  np->state = RUNNABLE;
+  mark_runnable(np);
   release(&np->lock);
 
   return pid;
@@ -484,6 +596,73 @@ sys_childstats(void)
   return -1;
 }
 
+// System call to change the number of tickets a process is allocated.
+int
+settickets(int tickets)
+{
+  if (tickets < 1)
+    return -1;
+
+  struct proc *p = myproc();
+  acquire(&p->lock);
+  p->tickets = tickets;
+  release(&p->lock);
+  return 0;
+}
+
+// Returns a random integer in the range [0, m) using LCG.
+int
+randint(int m)
+{
+  if (m < 1)
+    return -1;
+  lcg_state = lcg_state * 6364136223846793005ULL + 1442695040888963407ULL;
+  return (int)((lcg_state >> 33) % m);
+}
+
+// System call to switch the active scheduling algorithm (0-5).
+int
+setsched(int algo)
+{
+  struct proc *pp;
+
+  if (algo < SCHED_RR || algo > SCHED_MLFQ)
+    return -1;
+
+  push_off();
+  sched_algo = algo;
+
+  if (algo == SCHED_CFS) {
+    runq_init();
+    for (pp = proc; pp < &proc[NPROC]; pp++) {
+      acquire(&pp->lock);
+      if (pp->state != UNUSED) {
+        pp->vruntime = min_vruntime;
+        if (pp->state == RUNNABLE)
+          runq_insert(pp);
+      }
+      release(&pp->lock);
+    }
+  } else if (algo == SCHED_MLFQ) {
+    acquire(&tickslock);
+    mlfq_last_boost = ticks;
+    release(&tickslock);
+    for (pp = proc; pp < &proc[NPROC]; pp++) {
+      acquire(&pp->lock);
+      if (pp->state != UNUSED) {
+        pp->priority = 0;
+        pp->mlfq_vruntime = 0;
+        pp->qruntime = 0;
+        mlfq_helper(pp);
+      }
+      release(&pp->lock);
+    }
+  }
+
+  pop_off();
+  return 0;
+}
+
 //    // No point waiting if we don't have any children.
 //    if (!havekids || killed(p)) {
 //      release(&wait_lock);
@@ -496,6 +675,44 @@ sys_childstats(void)
 //    sleep();
 //    acquire(&wait_lock);
 
+// Switch to a RUNNABLE process and account for its execution slice.
+// Caller must hold p->lock.
+static void
+dispatch_proc(struct cpu *c, struct proc *p)
+{
+  // Switch to chosen process.  It is the process's job
+  // to release its lock and then reacquire it
+  // before jumping back to us.
+  p->state = RUNNING;
+  c->proc = p;
+  uint64 session_start = r_time();
+  p->context_switches = p->context_switches + 1;
+  if (p->first_run == -1) {
+    p->first_run = r_time();
+  }
+
+  swtch(&c->context, &p->context);
+
+  // Don't re-enable interrupts on release.
+  mycpu()->intena = 0;
+
+  // Process is done running for now.
+  // It should have changed its p->state before coming back.
+  uint64 delta = r_time() - session_start;
+  p->duration += delta;
+
+  if (sched_algo == SCHED_CFS) {
+    p->vruntime += vruntime_delta(delta, p->sched_weight);
+    if (p->state == RUNNABLE) {
+      push_off();
+      runq_insert(p);
+      pop_off();
+    }
+  }
+
+  c->proc = 0;
+}
+
 // Per-CPU process scheduler.
 // Each CPU calls scheduler() after setting itself up.
 // Scheduler never returns.  It loops, doing:
@@ -507,6 +724,7 @@ void
 scheduler(void)
 {
   struct proc *p;
+  struct proc *chosen;
   struct cpu *c = mycpu();
 
   c->proc = 0;
@@ -519,39 +737,138 @@ scheduler(void)
     intr_on();
     intr_off();
 
-    int found = 0;
-    for (p = proc; p < &proc[NPROC]; p++) {
-      acquire(&p->lock);
-      if (p->state == RUNNABLE) {
-        // Switch to chosen process.  It is the process's job
-        // to release its lock and then reacquire it
-        // before jumping back to us.
-        p->state = RUNNING;
-        c->proc = p;
-        int session_start = r_time();
-        p->context_switches = p->context_switches + 1;
-        if (p->first_run == -1) {
-          p->first_run = r_time();
+    if (sched_algo == SCHED_RR) {
+      int found = 0;
+      for (p = proc; p < &proc[NPROC]; p++) {
+        if (sched_algo != SCHED_RR) {
+          found = 1;
+          break;
         }
-
-        swtch(&c->context, &p->context);
-
-        // Don't re-enable interrupts on release.
-        mycpu()->intena = 0;
-
-        // Process is done running for now.
-        // It should have changed its p->state before coming back.
-        p->duration += r_time() - session_start;
-
-        c->proc = 0;
-        found = 1;
+        acquire(&p->lock);
+        if (p->state == RUNNABLE) {
+          dispatch_proc(c, p);
+          found = 1;
+        }
+        release(&p->lock);
       }
-      release(&p->lock);
+      if (found == 0) {
+        // nothing to run; stop running on this core until an interrupt.
+        asm volatile("wfi");
+      }
+      continue;
     }
-    if (found == 0) {
+
+    chosen = 0;
+
+    if (sched_algo == SCHED_SJF) {
+      int best_length = 0;
+      int best_arrival = 0;
+      int best_pid = 0;
+
+      for (p = proc; p < &proc[NPROC]; p++) {
+        acquire(&p->lock);
+        if (p->state == RUNNABLE) {
+          if (chosen == 0 || p->job_length < best_length ||
+              (p->job_length == best_length && p->arrival < best_arrival) ||
+              (p->job_length == best_length && p->arrival == best_arrival &&
+               p->pid < best_pid)) {
+            chosen = p;
+            best_length = p->job_length;
+            best_arrival = p->arrival;
+            best_pid = p->pid;
+          }
+        }
+        release(&p->lock);
+      }
+    } else if (sched_algo == SCHED_FIFO) {
+      int best_arrival = 0;
+      int best_pid = 0;
+
+      for (p = proc; p < &proc[NPROC]; p++) {
+        acquire(&p->lock);
+        if (p->state == RUNNABLE) {
+          if (chosen == 0 || p->arrival < best_arrival ||
+              (p->arrival == best_arrival && p->pid < best_pid)) {
+            chosen = p;
+            best_arrival = p->arrival;
+            best_pid = p->pid;
+          }
+        }
+        release(&p->lock);
+      }
+    } else if (sched_algo == SCHED_LOTTERY) {
+      int total_tickets = 0;
+
+      for (p = proc; p < &proc[NPROC]; p++) {
+        acquire(&p->lock);
+        if (p->state == RUNNABLE) {
+          total_tickets += p->tickets;
+        }
+        release(&p->lock);
+      }
+
+      if (total_tickets > 0) {
+        int ticket = randint(total_tickets);
+        int curr_tickets = 0;
+        for (p = proc; p < &proc[NPROC]; p++) {
+          acquire(&p->lock);
+          if (p->state == RUNNABLE) {
+            curr_tickets += p->tickets;
+            if (curr_tickets > ticket) {
+              chosen = p;
+              release(&p->lock);
+              break;
+            }
+          }
+          release(&p->lock);
+        }
+      }
+    } else if (sched_algo == SCHED_CFS) {
+      push_off();
+      chosen = (struct proc *)rbtree_first(&runq);
+      if (chosen != 0)
+        runq_remove(chosen);
+      pop_off();
+    } else if (sched_algo == SCHED_MLFQ) {
+      acquire(&tickslock);
+      uint num_ticks = ticks;
+      release(&tickslock);
+
+      if (num_ticks - mlfq_last_boost > PRIORITY_BOOST_INTERVAL) {
+        mlfq_last_boost = num_ticks;
+        for (p = proc; p < &proc[NPROC]; p++) {
+          acquire(&p->lock);
+          p->priority = 0;
+          p->mlfq_vruntime = 0;
+          p->qruntime = 0;
+          release(&p->lock);
+        }
+      }
+
+      for (p = proc; p < &proc[NPROC]; p++) {
+        acquire(&p->lock);
+        if (p->state == RUNNABLE) {
+          if (chosen == 0 || p->priority < chosen->priority ||
+              ((p->priority == chosen->priority) &&
+               (p->position < chosen->position))) {
+            chosen = p;
+          }
+        }
+        release(&p->lock);
+      }
+    }
+
+    if (chosen == 0) {
       // nothing to run; stop running on this core until an interrupt.
       asm volatile("wfi");
+      continue;
     }
+
+    acquire(&chosen->lock);
+    if (chosen->state == RUNNABLE) {
+      dispatch_proc(c, chosen);
+    }
+    release(&chosen->lock);
   }
 }
 
@@ -589,6 +906,21 @@ yield(void)
 {
   struct proc *p = myproc();
   acquire(&p->lock);
+  if (sched_algo == SCHED_MLFQ) {
+    p->mlfq_vruntime += 1;
+    p->qruntime += 1;
+    if (p->mlfq_vruntime >= TIME_ALLOTMENT) {
+      p->mlfq_vruntime = 0;
+      p->qruntime = 0;
+      if (p->priority < NUM_QUEUES - 1) {
+        p->priority += 1;
+      }
+      mlfq_helper(p);
+    } else if (p->qruntime >= TIME_QUANTAM) {
+      p->qruntime = 0;
+      mlfq_helper(p);
+    }
+  }
   p->state = RUNNABLE;
   sched();
   release(&p->lock);
@@ -674,7 +1006,7 @@ wakeup(void *chan)
       // If this waiting process has gotten so far as to actually
       // go to sleep, also set it back to RUNNING.
       if (p->state == SLEEPING) {
-        p->state = RUNNABLE;
+        mark_runnable(p);
       }
     }
     release(&p->lock);
@@ -698,7 +1030,7 @@ kkill(int pid)
       p->killed = 1;
       if (p->state == SLEEPING) {
         // Wake process from sleep().
-        p->state = RUNNABLE;
+        mark_runnable(p);
       }
       release(&p->lock);
       return 0;

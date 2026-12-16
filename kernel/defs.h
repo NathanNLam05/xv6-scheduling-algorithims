@@ -79,6 +79,7 @@ void            panic(char*) __attribute__((noreturn));
 void            printkinit(void);
 
 // proc.c
+extern int      sched_algo;
 int             cpuid(void);
 void            kexit(int);
 int             kfork(void);
@@ -99,6 +100,8 @@ void            sleep(void);
 void            userinit(void);
 int             kwait(uint64);
 //int             childstats(uint64);
+int             settickets(int);
+int             setsched(int);
 void            wakeup(void*);
 void            yield(void);
 int             either_copyout(int user_dst, uint64 dst, void *src, uint64 len);

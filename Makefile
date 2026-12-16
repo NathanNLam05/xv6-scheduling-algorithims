@@ -28,7 +28,9 @@ OBJS = \
   $K/sysfile.o \
   $K/kernelvec.o \
   $K/plic.o \
-  $K/virtio_disk.o
+  $K/virtio_disk.o \
+  $K/rbtree.o \
+  $K/redblacktest.o
 
 # riscv64-unknown-elf- or riscv64-linux-gnu-
 # perhaps in /opt/riscv/bin
@@ -135,11 +137,17 @@ UPROGS=\
 	$U/_forktest\
 	$U/_forktest2\
 	$U/_forktest3\
+	$U/_fifotest\
+	$U/_sjftest\
 	$U/_grep\
 	$U/_init\
 	$U/_kill\
 	$U/_ln\
 	$U/_ls\
+	$U/_lottery_test1\
+	$U/_lottery_test2\
+	$U/_lottery_test3\
+	$U/_lottery_test4\
 	$U/_mkdir\
 	$U/_rm\
 	$U/_sh\
@@ -153,6 +161,11 @@ UPROGS=\
 	$U/_dorphan\
 	$U/_sync\
 	$U/_print5\
+	$U/_nicetest\
+	$U/_cfstest\
+	$U/_mlfq1\
+	$U/_mlfqRR\
+	$U/_mlfqBoost\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
@@ -174,7 +187,7 @@ QEMUGDB = $(shell if $(QEMU) -help | grep -q '^-gdb'; \
 	then echo "-gdb tcp::$(GDBPORT)"; \
 	else echo "-s -p $(GDBPORT)"; fi)
 ifndef CPUS
-CPUS := 3
+CPUS := 1
 endif
 
 QEMUOPTS = -machine virt -bios none -kernel $K/kernel -m 128M -smp $(CPUS) -nographic
