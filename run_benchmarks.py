@@ -11,7 +11,8 @@ import time
 METRIC_RE = re.compile(
     r"test=\S+\s+algo=\S+\s+pid=\d+\s+workload=\d+\s+"
     r"arrival=-?\d+\s+first_run=-?\d+\s+duration=-?\d+\s+"
-    r"completion=-?\d+\s+context_switches=-?\d+\s+runnable=-?\d+"
+    r"completion=-?\d+\s+context_switches=-?\d+\s+runnable=-?\d+\s+"
+    r"job_length=-?\d+\s+nice=-?\d+\s+tickets=-?\d+"
 )
 
 # Split into batches across fresh QEMU boots so r_time() stays well below INT_MAX.
@@ -71,10 +72,16 @@ def run_batch(tests, timeout=240):
                 print(f"schedbench {name} did not complete cleanly.", file=sys.stderr)
                 return None
 
+            matched = 0
             for raw_line in out.replace("\r", "").splitlines():
                 m = METRIC_RE.search(raw_line)
                 if m:
                     collected.append(m.group(0))
+                    matched += 1
+            if matched == 0:
+                print(out, file=sys.stderr)
+                print(f"schedbench {name} produced no matching metric lines.", file=sys.stderr)
+                return None
     finally:
         proc.terminate()
         try:
