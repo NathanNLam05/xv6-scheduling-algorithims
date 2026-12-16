@@ -166,6 +166,7 @@ UPROGS=\
 	$U/_mlfq1\
 	$U/_mlfqRR\
 	$U/_mlfqBoost\
+	$U/_schedbench\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)

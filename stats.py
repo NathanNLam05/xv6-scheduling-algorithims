@@ -5,43 +5,86 @@ import sys
 WORKLOAD = [10_000_000, 1_000, 500_000_000, 0, 1_240,
             843, 21_111, 4_320, 10_010_000, 32]
 
-PATTERN = re.compile(
-    r"arrival=(\d+)\s+first_run=(\d+)\s+duration=(\d+)\s+"
-    r"completion=(\d+)\s+context_switches=(\d+)"
+ALGO_PATTERN = re.compile(
+    r"algo=(\S+)\s+pid=(\d+)\s+workload=(\d+)\s+"
+    r"arrival=(-?\d+)\s+first_run=(-?\d+)\s+duration=(-?\d+)\s+"
+    r"completion=(-?\d+)\s+context_switches=(-?\d+)"
 )
 
-def main(path):
-    rows = []
+LEGACY_PATTERN = re.compile(
+    r"arrival=(-?\d+)\s+first_run=(-?\d+)\s+duration=(-?\d+)\s+"
+    r"completion=(-?\d+)\s+context_switches=(-?\d+)"
+)
 
-    with open(path) as f:
+HEADER = (
+    f"{'PID':>4}  {'Workload':>10}  {'Runtime':>10}  {'Response':>10}  "
+    f"{'Turnaround':>11}  {'Waiting':>10}  {'Switches':>8}  {'Run%':>6}"
+)
+
+
+def print_table(rows):
+    print(HEADER)
+    for pid, workload, arrival, first_run, duration, completion, switches in rows:
+        response = first_run - arrival
+        turnaround = completion - arrival
+        waiting = turnaround - duration
+        run_pct = 100.0 * duration / turnaround if turnaround else 0.0
+        print(
+            f"{pid:>4}  {workload:>10}  {duration:>10}  {response:>10}  "
+            f"{turnaround:>11}  {waiting:>10}  {switches:>8}  "
+            f"{run_pct:>5.1f}%"
+        )
+
+
+def main(path):
+    algo_groups = {}
+    algo_order = []
+    legacy_rows = []
+
+    with open(path, encoding="utf-8", errors="replace") as f:
         for line_number, line in enumerate(f, 1):
-            match = PATTERN.search(line)
-            if match:
-                arrival, first_run, duration, completion, switches = map(
-                    int, match.groups()
+            m_algo = ALGO_PATTERN.search(line)
+            if m_algo:
+                algo = m_algo.group(1)
+                pid, workload, arrival, first_run, duration, completion, switches = map(
+                    int, m_algo.groups()[1:]
                 )
-                rows.append((arrival, first_run, duration, completion, switches))
+                if algo not in algo_groups:
+                    algo_groups[algo] = []
+                    algo_order.append(algo)
+                algo_groups[algo].append(
+                    (pid, workload, arrival, first_run, duration, completion, switches)
+                )
+                continue
+
+            m_leg = LEGACY_PATTERN.search(line)
+            if m_leg:
+                arrival, first_run, duration, completion, switches = map(
+                    int, m_leg.groups()
+                )
+                idx = len(legacy_rows) + 1
+                wl = WORKLOAD[idx - 1] if idx <= len(WORKLOAD) else 0
+                legacy_rows.append(
+                    (idx, wl, arrival, first_run, duration, completion, switches)
+                )
             elif line.strip():
                 print(f"Skipping unrecognized line {line_number}: {line.rstrip()}",
                       file=sys.stderr)
 
-    if len(rows) != len(WORKLOAD):
-        print(f"Found {len(rows)} records but expected {len(WORKLOAD)}.",
-              file=sys.stderr)
+    if algo_order:
+        for i, algo in enumerate(algo_order):
+            if i > 0:
+                print()
+            print(f"=== {algo} ===")
+            print_table(algo_groups[algo])
+        return
+
+    if not legacy_rows:
+        print("No scheduling records found.", file=sys.stderr)
         sys.exit(1)
 
-    print("PID  Workload  Runtime  Response  Turnaround  Waiting  Switches  Run%")
-    for i, ((arrival, first_run, duration, completion, switches), workload) \
-            in enumerate(zip(rows, WORKLOAD), 1):
-        response = first_run - arrival
-        turnaround = completion - arrival
-        waiting = turnaround - duration
-        run_pct = 100 * duration / turnaround if turnaround else 0
+    print_table(legacy_rows)
 
-        print(f"{i:>3}  {workload:>8}  {duration:>7}  {response:>8}  "
-              f"{turnaround:>10}  {waiting:>7}  {switches:>8}  "
-              f"{run_pct:>5.1f}%")
 
 if __name__ == "__main__":
     main(sys.argv[1] if len(sys.argv) > 1 else "logfile.txt")
-

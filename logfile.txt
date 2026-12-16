@@ -1,11 +1,36 @@
-arrival=94248108 first_run=94267809 duration=57095 completion=94323296 context_switches=2
-arrival=94250480 first_run=94324962 duration=10367 completion=94334398 context_switches=2
-arrival=94252400 first_run=94327152 duration=2468116 completion=96797272 context_switches=8
-arrival=94254260 first_run=94335351 duration=16325 completion=94350002 context_switches=2
-arrival=94256140 first_run=94337477 duration=19734 completion=94423458 context_switches=6
-arrival=94258237 first_run=94342820 duration=25581 completion=94366466 context_switches=2
-arrival=94260329 first_run=94351995 duration=22007 completion=94385547 context_switches=4
-arrival=94262107 first_run=94355005 duration=22555 completion=94405219 context_switches=4
-arrival=94263819 first_run=94358148 duration=177228 completion=94534951 context_switches=4
-arrival=94265516 first_run=94406934 duration=9916 completion=94427996 context_switches=4
-
+algo=RR pid=4 workload=160000000 arrival=5833721 first_run=5860917 duration=5759096 completion=20765870 context_switches=16
+algo=RR pid=5 workload=6000000 arrival=5837420 first_run=6368205 duration=198034 completion=6563835 context_switches=2
+algo=RR pid=6 workload=100000000 arrival=5840791 first_run=6566258 duration=3559968 completion=16159200 context_switches=8
+algo=RR pid=7 workload=3000000 arrival=5846524 first_run=7372643 duration=110374 completion=7481846 context_switches=2
+algo=RR pid=8 workload=140000000 arrival=5849667 first_run=7483044 duration=4774556 completion=20039443 context_switches=12
+algo=RR pid=9 workload=15000000 arrival=5852487 first_run=8379648 duration=486914 completion=8865356 context_switches=2
+algo=SJF pid=10 workload=160000000 arrival=22823027 first_run=31710387 duration=5864509 completion=37573730 context_switches=2
+algo=SJF pid=11 workload=6000000 arrival=22825617 first_run=22938986 duration=197039 completion=23134884 context_switches=2
+algo=SJF pid=12 workload=100000000 arrival=22827921 first_run=23661472 duration=3457098 completion=27117395 context_switches=2
+algo=SJF pid=13 workload=3000000 arrival=22830563 first_run=22839523 duration=98631 completion=22937002 context_switches=2
+algo=SJF pid=14 workload=140000000 arrival=22833016 first_run=27121194 duration=4587060 completion=31706140 context_switches=2
+algo=SJF pid=15 workload=15000000 arrival=22835285 first_run=23136548 duration=522982 completion=23657854 context_switches=2
+algo=FIFO pid=16 workload=160000000 arrival=38990783 first_run=39008375 duration=5125446 completion=44132573 context_switches=2
+algo=FIFO pid=17 workload=6000000 arrival=38993173 first_run=44135998 duration=196263 completion=44331075 context_switches=2
+algo=FIFO pid=18 workload=100000000 arrival=38995376 first_run=44332811 duration=3251838 completion=47583499 context_switches=2
+algo=FIFO pid=19 workload=3000000 arrival=38997401 first_run=47587112 duration=100461 completion=47686427 context_switches=2
+algo=FIFO pid=20 workload=140000000 arrival=39000242 first_run=47688094 duration=4598730 completion=52285660 context_switches=2
+algo=FIFO pid=21 workload=15000000 arrival=39003214 first_run=52289375 duration=487200 completion=52775445 context_switches=2
+algo=LOTTERY pid=22 workload=160000000 arrival=54185762 first_run=59592268 duration=6189876 completion=69347509 context_switches=16
+algo=LOTTERY pid=23 workload=6000000 arrival=54188161 first_run=55584331 duration=272520 completion=55855229 context_switches=2
+algo=LOTTERY pid=24 workload=100000000 arrival=54190909 first_run=54327426 duration=3254159 completion=59590383 context_switches=8
+algo=LOTTERY pid=25 workload=3000000 arrival=54193194 first_run=54203445 duration=123344 completion=54325543 context_switches=2
+algo=LOTTERY pid=26 workload=140000000 arrival=54195473 first_run=55857699 duration=4747361 completion=65153896 context_switches=12
+algo=LOTTERY pid=27 workload=15000000 arrival=54197843 first_run=56588948 duration=531361 completion=57119083 context_switches=2
+algo=CFS pid=28 workload=160000000 arrival=70807488 first_run=70832793 duration=5261583 completion=83015618 context_switches=14
+algo=CFS pid=29 workload=6000000 arrival=70812629 first_run=71660108 duration=193624 completion=71852577 context_switches=2
+algo=CFS pid=30 workload=100000000 arrival=70815509 first_run=71853841 duration=3207069 completion=77561640 context_switches=8
+algo=CFS pid=31 workload=3000000 arrival=70820478 first_run=72664873 duration=97980 completion=72761702 context_switches=2
+algo=CFS pid=32 workload=140000000 arrival=70823105 first_run=72762937 duration=4817559 completion=84928329 context_switches=12
+algo=CFS pid=33 workload=15000000 arrival=70825366 first_run=73666089 duration=489853 completion=74154730 context_switches=2
+algo=MLFQ pid=34 workload=160000000 arrival=87638376 first_run=87653069 duration=5607569 completion=100776903 context_switches=14
+algo=MLFQ pid=35 workload=6000000 arrival=87640625 first_run=90753769 duration=263014 completion=91015584 context_switches=2
+algo=MLFQ pid=36 workload=100000000 arrival=87642652 first_run=91017342 duration=3335487 completion=94353973 context_switches=8
+algo=MLFQ pid=37 workload=3000000 arrival=87644682 first_run=94355671 duration=100212 completion=94454673 context_switches=2
+algo=MLFQ pid=38 workload=140000000 arrival=87646733 first_run=94456414 duration=4593122 completion=102053200 context_switches=14
+algo=MLFQ pid=39 workload=15000000 arrival=87648789 first_run=97782060 duration=478193 completion=98258962 context_switches=2
