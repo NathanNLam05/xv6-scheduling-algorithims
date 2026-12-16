@@ -916,8 +916,8 @@ yield(void)
   int time_allotment[NUM_QUEUES] = {0};
   int time_quantum[NUM_QUEUES] = {0};
   for(int i = NUM_QUEUES; i > 0; i--){
-    time_allotment[i] = i * TIME_ALLOTMENT;
-    time_quantum[i] = i * TIME_QUANTAM;
+    time_allotment[i - 1] = i * TIME_ALLOTMENT;
+    time_quantum[i - 1] = i * TIME_QUANTAM;
   }
     p->mlfq_vruntime += 1;
     p->qruntime += 1;
