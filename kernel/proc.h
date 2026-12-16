@@ -83,11 +83,30 @@ struct proc {
   struct spinlock lock;
 
   // Scheduling information for the process
-  int arrival;
-  int first_run;
-  int duration;
-  int completion;
+  uint64 arrival;
+  uint64 first_run;
+  uint64 duration;
+  uint64 completion;
+  uint64 runnable_time;
+  uint64 runnable_start;
   int context_switches;
+
+  // SJF scheduling field
+  int job_length;
+
+  // Lottery scheduling field
+  int tickets;
+
+  // CFS scheduling fields.  vruntime is only modified while the process
+  // is off the run queue; it is the (vruntime, pid) key while queued.
+  uint64 vruntime;  // weighted CPU time consumed by the process
+  int sched_weight; // nice-derived weight (1024 == nice 0)
+
+  // MLFQ scheduling fields
+  int priority;
+  int mlfq_vruntime;
+  int qruntime;
+  int position;
 
   // p->lock must be held when using these:
   enum procstate state; // Process state

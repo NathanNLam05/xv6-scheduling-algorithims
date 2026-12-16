@@ -1,3 +1,5 @@
+#include "kernel/sched.h"
+
 #define SBRK_ERROR ((char *)-1)
 
 struct stat;
@@ -27,6 +29,10 @@ int pause(int);
 int uptime(void);
 int sync(void);
 int childstats(int pid, struct procstats *); // our new systemcall
+int setjoblen(int);
+int settickets(int tickets);
+int nice(int nice);
+int setsched(int algo);
 
 // ulib.c
 int stat(const char *, struct stat *);

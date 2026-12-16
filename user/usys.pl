@@ -44,3 +44,7 @@ entry("pause");
 entry("uptime");
 entry("sync");
 entry("childstats");
+entry("setjoblen");
+entry("settickets");
+entry("nice");
+entry("setsched");

@@ -104,6 +104,10 @@ extern uint64 sys_mkdir(void);
 extern uint64 sys_close(void);
 extern uint64 sys_sync(void);
 extern uint64 sys_childstats(void);
+extern uint64 sys_setjoblen(void);
+extern uint64 sys_settickets(void);
+extern uint64 sys_nice(void);
+extern uint64 sys_setsched(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -131,7 +135,11 @@ static uint64 (*syscalls[])(void) = {
   [SYS_mkdir]   = sys_mkdir,
   [SYS_close]   = sys_close,
   [SYS_sync]    = sys_sync,
-  [SYS_childstats]    = sys_childstats,
+  [SYS_childstats] = sys_childstats,
+  [SYS_setjoblen]  = sys_setjoblen,
+  [SYS_settickets] = sys_settickets,
+  [SYS_nice]       = sys_nice,
+  [SYS_setsched]   = sys_setsched,
   // clang-format on
 };
 
