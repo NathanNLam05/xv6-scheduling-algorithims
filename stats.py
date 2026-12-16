@@ -8,36 +8,38 @@ WORKLOAD = [10_000_000, 1_000, 500_000_000, 0, 1_240,
 TEST_ALGO_PATTERN = re.compile(
     r"test=(\S+)\s+algo=(\S+)\s+pid=(\d+)\s+workload=(\d+)\s+"
     r"arrival=(-?\d+)\s+first_run=(-?\d+)\s+duration=(-?\d+)\s+"
-    r"completion=(-?\d+)\s+context_switches=(-?\d+)"
+    r"completion=(-?\d+)\s+context_switches=(-?\d+)(?:\s+runnable=(-?\d+))?"
 )
 
 ALGO_PATTERN = re.compile(
     r"algo=(\S+)\s+pid=(\d+)\s+workload=(\d+)\s+"
     r"arrival=(-?\d+)\s+first_run=(-?\d+)\s+duration=(-?\d+)\s+"
-    r"completion=(-?\d+)\s+context_switches=(-?\d+)"
+    r"completion=(-?\d+)\s+context_switches=(-?\d+)(?:\s+runnable=(-?\d+))?"
 )
 
 LEGACY_PATTERN = re.compile(
     r"arrival=(-?\d+)\s+first_run=(-?\d+)\s+duration=(-?\d+)\s+"
-    r"completion=(-?\d+)\s+context_switches=(-?\d+)"
+    r"completion=(-?\d+)\s+context_switches=(-?\d+)(?:\s+runnable=(-?\d+))?"
 )
 
 HEADER = (
     f"{'PID':>4}  {'Workload':>10}  {'Runtime':>10}  {'Response':>10}  "
-    f"{'Turnaround':>11}  {'Waiting':>10}  {'Switches':>8}  {'Run%':>6}"
+    f"{'Turnaround':>11}  {'Waiting':>10}  {'Runnable':>10}  "
+    f"{'Switches':>8}  {'Run%':>6}"
 )
 
 
 def print_table(rows):
     print(HEADER)
-    for pid, workload, arrival, first_run, duration, completion, switches in rows:
+    for pid, workload, arrival, first_run, duration, completion, switches, runnable in rows:
         response = first_run - arrival
         turnaround = completion - arrival
         waiting = turnaround - duration
         run_pct = 100.0 * duration / turnaround if turnaround else 0.0
+        runnable_str = f"{runnable:>10}" if runnable is not None else f"{'-':>10}"
         print(
             f"{pid:>4}  {workload:>10}  {duration:>10}  {response:>10}  "
-            f"{turnaround:>11}  {waiting:>10}  {switches:>8}  "
+            f"{turnaround:>11}  {waiting:>10}  {runnable_str}  {switches:>8}  "
             f"{run_pct:>5.1f}%"
         )
 
@@ -55,8 +57,9 @@ def main(path):
             if m_ta:
                 test_name, algo = m_ta.group(1), m_ta.group(2)
                 pid, workload, arrival, first_run, duration, completion, switches = map(
-                    int, m_ta.groups()[2:]
+                    int, m_ta.groups()[2:9]
                 )
+                runnable = int(m_ta.group(10)) if m_ta.group(10) is not None else None
                 if test_name not in test_groups:
                     test_groups[test_name] = ({}, [])
                     test_order.append(test_name)
@@ -65,7 +68,7 @@ def main(path):
                     algos_map[algo] = []
                     algos_list.append(algo)
                 algos_map[algo].append(
-                    (pid, workload, arrival, first_run, duration, completion, switches)
+                    (pid, workload, arrival, first_run, duration, completion, switches, runnable)
                 )
                 continue
 
@@ -73,25 +76,27 @@ def main(path):
             if m_algo:
                 algo = m_algo.group(1)
                 pid, workload, arrival, first_run, duration, completion, switches = map(
-                    int, m_algo.groups()[1:]
+                    int, m_algo.groups()[1:8]
                 )
+                runnable = int(m_algo.group(9)) if m_algo.group(9) is not None else None
                 if algo not in algo_groups:
                     algo_groups[algo] = []
                     algo_order.append(algo)
                 algo_groups[algo].append(
-                    (pid, workload, arrival, first_run, duration, completion, switches)
+                    (pid, workload, arrival, first_run, duration, completion, switches, runnable)
                 )
                 continue
 
             m_leg = LEGACY_PATTERN.search(line)
             if m_leg:
                 arrival, first_run, duration, completion, switches = map(
-                    int, m_leg.groups()
+                    int, m_leg.groups()[:5]
                 )
+                runnable = int(m_leg.group(6)) if m_leg.group(6) is not None else None
                 idx = len(legacy_rows) + 1
                 wl = WORKLOAD[idx - 1] if idx <= len(WORKLOAD) else 0
                 legacy_rows.append(
-                    (idx, wl, arrival, first_run, duration, completion, switches)
+                    (idx, wl, arrival, first_run, duration, completion, switches, runnable)
                 )
             elif line.strip():
                 print(f"Skipping unrecognized line {line_number}: {line.rstrip()}",
