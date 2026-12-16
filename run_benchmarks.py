@@ -19,6 +19,8 @@ BATCHES = [
     ["mixed", "uniform", "twoprocs"],
     ["widespread", "ticketratios"],
     ["many26", "iobound"],
+    ["rr_worst", "sjf_worst", "lottery_worst"],
+    ["cfs_worst", "mlfq_worst"],
 ]
 
 

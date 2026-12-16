@@ -16,30 +16,46 @@ struct procstats {
   int context_switches;
 };
 
-static const int work[N] = {160000000, 6000000,   100000000,
-                            3000000,   140000000, 15000000};
-static const int tickets[N] = {10, 100, 50, 200, 5, 80};
-static const int nices[N] = {5, -5, 0, -10, 10, 0};
-
 struct algo_info {
   int id;
   const char *name;
 };
 
 static const struct algo_info algos[] = {
-  {SCHED_RR, "RR"},           {SCHED_SJF, "SJF"}, {SCHED_FIFO, "FIFO"},
-  {SCHED_LOTTERY, "LOTTERY"}, {SCHED_CFS, "CFS"}, {SCHED_MLFQ, "MLFQ"},
+  {SCHED_RR,      "RR"},
+  {SCHED_SJF,     "SJF"},
+  {SCHED_FIFO,    "FIFO"},
+  {SCHED_LOTTERY, "LOTTERY"},
+  {SCHED_CFS,     "CFS"},
+  {SCHED_MLFQ,    "MLFQ"},
 };
 
 struct job_spec {
   int work;
   int tickets;
   int nice;
-  int io_rounds; // 0 = CPU-bound; >0 = io_rounds iterations of (work + pause(2))
+  int io_rounds;    // 0 = CPU-bound; >0 = io_rounds iterations of (work + pause(2))
+  int job_len_hint; // 0 = use total_work; >0 = explicit setjoblen() hint
 };
 
 static int child_pids[MAX_PROCS];
 static struct procstats child_st[MAX_PROCS];
+
+static void
+print_scenario_results(const char *test_name, const struct algo_info *algo,
+                       const struct job_spec *jobs, int n)
+{
+  for (int i = 0; i < n; i++) {
+    int reported_work = jobs[i].io_rounds > 0
+                            ? jobs[i].work * jobs[i].io_rounds
+                            : jobs[i].work;
+    printf("test=%s algo=%s pid=%d workload=%d arrival=%ld first_run=%ld "
+           "duration=%ld completion=%ld context_switches=%d\n",
+           test_name, algo->name, child_pids[i], reported_work,
+           child_st[i].arrival, child_st[i].first_run, child_st[i].duration,
+           child_st[i].completion, child_st[i].context_switches);
+  }
+}
 
 static void
 run_scenario_on_algo(const char *test_name, const struct algo_info *algo,
@@ -54,8 +70,9 @@ run_scenario_on_algo(const char *test_name, const struct algo_info *algo,
     int total_work = jobs[i].io_rounds > 0
                          ? jobs[i].work * jobs[i].io_rounds
                          : jobs[i].work;
+    int len_hint = jobs[i].job_len_hint > 0 ? jobs[i].job_len_hint : total_work;
     if (algo->id == SCHED_SJF)
-      setjoblen(total_work > 0 ? total_work : 1);
+      setjoblen(len_hint > 0 ? len_hint : 1);
     if (algo->id == SCHED_LOTTERY)
       settickets(jobs[i].tickets > 0 ? jobs[i].tickets : 1);
 
@@ -92,16 +109,7 @@ run_scenario_on_algo(const char *test_name, const struct algo_info *algo,
   for (int i = 0; i < n; i++)
     wait(0);
 
-  for (int i = 0; i < n; i++) {
-    int reported_work = jobs[i].io_rounds > 0
-                            ? jobs[i].work * jobs[i].io_rounds
-                            : jobs[i].work;
-    printf("test=%s algo=%s pid=%d workload=%d arrival=%d first_run=%d "
-           "duration=%d completion=%d context_switches=%d\n",
-           test_name, algo->name, child_pids[i], reported_work,
-           child_st[i].arrival, child_st[i].first_run, child_st[i].duration,
-           child_st[i].completion, child_st[i].context_switches);
-  }
+  print_scenario_results(test_name, algo, jobs, n);
 }
 
 static void
@@ -112,61 +120,61 @@ run_scenario(const char *test_name, const struct job_spec *jobs, int n)
     run_scenario_on_algo(test_name, &algos[i], jobs, n);
 }
 
-// 1. Mixed variety workload (6 processes)
+// 1. Mixed variety workload (6 processes) - also shows FIFO convoy effect
 static const struct job_spec mixed_jobs[6] = {
-  {160000000, 10,  5,   0},
-  {6000000,   100, -5,  0},
-  {100000000, 50,  0,   0},
-  {3000000,   200, -10, 0},
-  {140000000, 20,  10,  0},
-  {15000000,  80,  0,   0},
+  {160000000, 10,  5,   0, 0},
+  {6000000,   100, -5,  0, 0},
+  {100000000, 50,  0,   0, 0},
+  {3000000,   200, -10, 0, 0},
+  {140000000, 20,  10,  0, 0},
+  {15000000,  80,  0,   0, 0},
 };
 
 // 2. All identical parameters (6 processes)
 static const struct job_spec uniform_jobs[6] = {
-  {50000000, 10, 0, 0},
-  {50000000, 10, 0, 0},
-  {50000000, 10, 0, 0},
-  {50000000, 10, 0, 0},
-  {50000000, 10, 0, 0},
-  {50000000, 10, 0, 0},
+  {50000000, 10, 0, 0, 0},
+  {50000000, 10, 0, 0, 0},
+  {50000000, 10, 0, 0, 0},
+  {50000000, 10, 0, 0, 0},
+  {50000000, 10, 0, 0, 0},
+  {50000000, 10, 0, 0, 0},
 };
 
 // 3. Widespread niceness (-20..19), job lengths, and ticket weights (8 processes)
 static const struct job_spec widespread_jobs[8] = {
-  {150000000, 1,    19,  0},
-  {2000000,   1000, -20, 0},
-  {120000000, 5,    12,  0},
-  {8000000,   500,  -15, 0},
-  {90000000,  15,   5,   0},
-  {20000000,  250,  -10, 0},
-  {60000000,  50,   0,   0},
-  {40000000,  100,  -5,  0},
+  {150000000, 1,    19,  0, 0},
+  {2000000,   1000, -20, 0, 0},
+  {120000000, 5,    12,  0, 0},
+  {8000000,   500,  -15, 0, 0},
+  {90000000,  15,   5,   0, 0},
+  {20000000,  250,  -10, 0, 0},
+  {60000000,  50,   0,   0, 0},
+  {40000000,  100,  -5,  0, 0},
 };
 
 // 4. Two competing processes (2 processes)
 static const struct job_spec twoprocs_jobs[2] = {
-  {180000000, 10,  10,  0},
-  {20000000,  100, -10, 0},
+  {180000000, 10,  10,  0, 0},
+  {20000000,  100, -10, 0, 0},
 };
 
 // 5. I/O-bound (sleeping) + CPU-bound mix (6 processes)
 static const struct job_spec iobound_jobs[6] = {
-  {150000000, 10,  5,  0},
-  {2000000,   50,  -5, 6},
-  {140000000, 10,  5,  0},
-  {2000000,   50,  -5, 6},
-  {120000000, 10,  5,  0},
-  {2000000,   50,  -5, 6},
+  {150000000, 10,  5,  0, 0},
+  {2000000,   50,  -5, 6, 0},
+  {140000000, 10,  5,  0, 0},
+  {2000000,   50,  -5, 6, 0},
+  {120000000, 10,  5,  0, 0},
+  {2000000,   50,  -5, 6, 0},
 };
 
 // 6. Different ticket ratios with equal CPU work (5 processes: 1:2:10:50:200)
 static const struct job_spec ticketratios_jobs[5] = {
-  {80000000, 1,   0, 0},
-  {80000000, 2,   0, 0},
-  {80000000, 10,  0, 0},
-  {80000000, 50,  0, 0},
-  {80000000, 200, 0, 0},
+  {80000000, 1,   0, 0, 0},
+  {80000000, 2,   0, 0, 0},
+  {80000000, 10,  0, 0, 0},
+  {80000000, 50,  0, 0, 0},
+  {80000000, 200, 0, 0, 0},
 };
 
 // 7. 26 processes with varied workloads, tickets, and niceness
@@ -187,11 +195,127 @@ init_many26(void)
     many26_jobs[i].tickets = ticket_table[i % 5];
     many26_jobs[i].nice = nice_table[i % 7];
     many26_jobs[i].io_rounds = 0;
-  for (int i = 0; i < N; i++) {
-    printf("algo=%s pid=%d workload=%d arrival=%ld first_run=%ld duration=%ld "
-           "completion=%ld context_switches=%d\n",
-           algo->name, pids[i], work[i], st[i].arrival, st[i].first_run,
-           st[i].duration, st[i].completion, st[i].context_switches);
+    many26_jobs[i].job_len_hint = 0;
+  }
+}
+
+// 8. RR worst-case: 10 identical CPU-bound jobs stretched simultaneously
+static const struct job_spec rr_worst_jobs[10] = {
+  {40000000, 10, 0, 0, 0},
+  {40000000, 10, 0, 0, 0},
+  {40000000, 10, 0, 0, 0},
+  {40000000, 10, 0, 0, 0},
+  {40000000, 10, 0, 0, 0},
+  {40000000, 10, 0, 0, 0},
+  {40000000, 10, 0, 0, 0},
+  {40000000, 10, 0, 0, 0},
+  {40000000, 10, 0, 0, 0},
+  {40000000, 10, 0, 0, 0},
+};
+
+// 9. SJF worst-case: mispredicted long job (hint=1) blocks 5 tiny jobs
+static const struct job_spec sjf_worst_jobs[6] = {
+  {160000000, 10,  5,   0, 1},
+  {2000000,   100, -10, 0, 2000000},
+  {2000000,   100, -10, 0, 2000000},
+  {2000000,   100, -10, 0, 2000000},
+  {2000000,   100, -10, 0, 2000000},
+  {2000000,   100, -10, 0, 2000000},
+};
+
+// 10. Lottery worst-case: 10000:1 ticket skew starves 5 tiny jobs behind a hog
+static const struct job_spec lottery_worst_jobs[6] = {
+  {160000000, 10000, 5,   0, 0},
+  {3000000,   1,     -10, 0, 0},
+  {3000000,   1,     -10, 0, 0},
+  {3000000,   1,     -10, 0, 0},
+  {3000000,   1,     -10, 0, 0},
+  {3000000,   1,     -10, 0, 0},
+};
+
+// 11. CFS worst-case: nice=19 job runs 1 tick then starves behind four nice=-20 hogs
+static const struct job_spec cfs_worst_jobs[5] = {
+  {35000000, 100, 19,  0, 0},
+  {80000000, 10,  -20, 0, 0},
+  {80000000, 10,  -20, 0, 0},
+  {80000000, 10,  -20, 0, 0},
+  {80000000, 10,  -20, 0, 0},
+};
+
+// 12. MLFQ worst-case: job 0 demotes to queue 1, then sequential <4-tick jobs
+//     monopolize queue 0 while total ticks stay below PRIORITY_BOOST_INTERVAL.
+static const struct job_spec mlfq_worst_jobs[6] = {
+  {140000000, 10, 0, 0, 0},
+  {70000000,  10, 0, 0, 0},
+  {70000000,  10, 0, 0, 0},
+  {70000000,  10, 0, 0, 0},
+  {70000000,  10, 0, 0, 0},
+  {70000000,  10, 0, 0, 0},
+};
+
+static void
+run_mlfq_worst(void)
+{
+  int num_algos = sizeof(algos) / sizeof(algos[0]);
+  for (int a = 0; a < num_algos; a++) {
+    const struct algo_info *algo = &algos[a];
+    if (setsched(algo->id) < 0) {
+      printf("schedbench: setsched(%d) failed\n", algo->id);
+      exit(1);
+    }
+
+    if (algo->id == SCHED_SJF)
+      setjoblen(mlfq_worst_jobs[0].work);
+    if (algo->id == SCHED_LOTTERY)
+      settickets(mlfq_worst_jobs[0].tickets);
+
+    child_pids[0] = fork();
+    if (child_pids[0] < 0) {
+      printf("schedbench: fork failed in mlfq_worst\n");
+      exit(1);
+    }
+    if (child_pids[0] == 0) {
+      if (algo->id == SCHED_CFS)
+        nice(mlfq_worst_jobs[0].nice);
+      for (volatile int j = 0; j < mlfq_worst_jobs[0].work; j++) {
+      }
+      exit(0);
+    }
+
+    // Allow job 0 (>4 ticks) to demote in MLFQ before queue-0 jobs arrive.
+    pause(5);
+
+    for (int k = 1; k < 6; k++) {
+      if (algo->id == SCHED_SJF)
+        setjoblen(mlfq_worst_jobs[k].work);
+      if (algo->id == SCHED_LOTTERY)
+        settickets(mlfq_worst_jobs[k].tickets);
+
+      child_pids[k] = fork();
+      if (child_pids[k] < 0) {
+        printf("schedbench: fork failed in mlfq_worst\n");
+        exit(1);
+      }
+      if (child_pids[k] == 0) {
+        if (algo->id == SCHED_CFS)
+          nice(mlfq_worst_jobs[k].nice);
+        for (volatile int j = 0; j < mlfq_worst_jobs[k].work; j++) {
+        }
+        exit(0);
+      }
+      while (childstats(child_pids[k], &child_st[k]) < 0)
+        pause(1);
+    }
+
+    setjoblen(1);
+    settickets(1);
+
+    while (childstats(child_pids[0], &child_st[0]) < 0)
+      pause(1);
+    for (int i = 0; i < 6; i++)
+      wait(0);
+
+    print_scenario_results("mlfq_worst", algo, mlfq_worst_jobs, 6);
   }
 }
 
@@ -216,6 +340,16 @@ main(int argc, char *argv[])
     run_scenario("iobound", iobound_jobs, 6);
   if (!filter || strcmp(filter, "ticketratios") == 0)
     run_scenario("ticketratios", ticketratios_jobs, 5);
+  if (!filter || strcmp(filter, "rr_worst") == 0)
+    run_scenario("rr_worst", rr_worst_jobs, 10);
+  if (!filter || strcmp(filter, "sjf_worst") == 0)
+    run_scenario("sjf_worst", sjf_worst_jobs, 6);
+  if (!filter || strcmp(filter, "lottery_worst") == 0)
+    run_scenario("lottery_worst", lottery_worst_jobs, 6);
+  if (!filter || strcmp(filter, "cfs_worst") == 0)
+    run_scenario("cfs_worst", cfs_worst_jobs, 5);
+  if (!filter || strcmp(filter, "mlfq_worst") == 0)
+    run_mlfq_worst();
 
   setsched(SCHED_RR);
   printf("schedbench: DONE\n");
