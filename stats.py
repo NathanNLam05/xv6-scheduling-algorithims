@@ -5,6 +5,12 @@ import sys
 WORKLOAD = [10_000_000, 1_000, 500_000_000, 0, 1_240,
             843, 21_111, 4_320, 10_010_000, 32]
 
+TEST_ALGO_PATTERN = re.compile(
+    r"test=(\S+)\s+algo=(\S+)\s+pid=(\d+)\s+workload=(\d+)\s+"
+    r"arrival=(-?\d+)\s+first_run=(-?\d+)\s+duration=(-?\d+)\s+"
+    r"completion=(-?\d+)\s+context_switches=(-?\d+)"
+)
+
 ALGO_PATTERN = re.compile(
     r"algo=(\S+)\s+pid=(\d+)\s+workload=(\d+)\s+"
     r"arrival=(-?\d+)\s+first_run=(-?\d+)\s+duration=(-?\d+)\s+"
@@ -37,12 +43,32 @@ def print_table(rows):
 
 
 def main(path):
+    test_groups = {}
+    test_order = []
     algo_groups = {}
     algo_order = []
     legacy_rows = []
 
     with open(path, encoding="utf-8", errors="replace") as f:
         for line_number, line in enumerate(f, 1):
+            m_ta = TEST_ALGO_PATTERN.search(line)
+            if m_ta:
+                test_name, algo = m_ta.group(1), m_ta.group(2)
+                pid, workload, arrival, first_run, duration, completion, switches = map(
+                    int, m_ta.groups()[2:]
+                )
+                if test_name not in test_groups:
+                    test_groups[test_name] = ({}, [])
+                    test_order.append(test_name)
+                algos_map, algos_list = test_groups[test_name]
+                if algo not in algos_map:
+                    algos_map[algo] = []
+                    algos_list.append(algo)
+                algos_map[algo].append(
+                    (pid, workload, arrival, first_run, duration, completion, switches)
+                )
+                continue
+
             m_algo = ALGO_PATTERN.search(line)
             if m_algo:
                 algo = m_algo.group(1)
@@ -70,6 +96,19 @@ def main(path):
             elif line.strip():
                 print(f"Skipping unrecognized line {line_number}: {line.rstrip()}",
                       file=sys.stderr)
+
+    if test_order:
+        for t_idx, test_name in enumerate(test_order):
+            if t_idx > 0:
+                print()
+            print(f"==================== TEST: {test_name} ====================")
+            algos_map, algos_list = test_groups[test_name]
+            for a_idx, algo in enumerate(algos_list):
+                if a_idx > 0:
+                    print()
+                print(f"=== {algo} ===")
+                print_table(algos_map[algo])
+        return
 
     if algo_order:
         for i, algo in enumerate(algo_order):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run all scheduling algorithms in xv6 via QEMU and save metrics to logfile.txt."""
+"""Run all scheduling algorithm test suites in xv6 via QEMU and save metrics to logfile.txt."""
 
 import os
 import re
@@ -9,13 +9,20 @@ import sys
 import time
 
 METRIC_RE = re.compile(
-    r"algo=\S+\s+pid=\d+\s+workload=\d+\s+"
+    r"test=\S+\s+algo=\S+\s+pid=\d+\s+workload=\d+\s+"
     r"arrival=-?\d+\s+first_run=-?\d+\s+duration=-?\d+\s+"
     r"completion=-?\d+\s+context_switches=-?\d+"
 )
 
+# Split into batches across fresh QEMU boots so r_time() stays well below INT_MAX.
+BATCHES = [
+    ["mixed", "uniform", "twoprocs"],
+    ["widespread", "ticketratios"],
+    ["many26", "iobound"],
+]
 
-def run_qemu_schedbench(out_path, timeout=240):
+
+def run_batch(tests, timeout=240):
     import pty
 
     master, slave = pty.openpty()
@@ -45,21 +52,27 @@ def run_qemu_schedbench(out_path, timeout=240):
                     return buf.decode("utf-8", errors="replace"), True
         return buf.decode("utf-8", errors="replace"), False
 
+    collected = []
     try:
-        print("Booting xv6 in QEMU...", flush=True)
         boot_out, ok = read_until(b"\n$ ", 60)
         if not ok:
             print(boot_out, file=sys.stderr)
             print("Timed out waiting for xv6 shell prompt.", file=sys.stderr)
-            return 1
+            return None
 
-        print("Running schedbench across all 6 algorithms (0=RR..5=MLFQ)...", flush=True)
-        os.write(master, b"schedbench\n")
-        bench_out, ok = read_until(b"\n$ ", timeout)
-        if not ok:
-            print(bench_out, file=sys.stderr)
-            print("Timed out waiting for schedbench to finish.", file=sys.stderr)
-            return 1
+        for name in tests:
+            print(f"Running schedbench {name} across all 6 algorithms (0=RR..5=MLFQ)...", flush=True)
+            os.write(master, f"schedbench {name}\n".encode("utf-8"))
+            out, ok = read_until(b"\n$ ", timeout)
+            if not ok or "schedbench: DONE" not in out:
+                print(out, file=sys.stderr)
+                print(f"schedbench {name} did not complete cleanly.", file=sys.stderr)
+                return None
+
+            for raw_line in out.replace("\r", "").splitlines():
+                m = METRIC_RE.search(raw_line)
+                if m:
+                    collected.append(m.group(0))
     finally:
         proc.terminate()
         try:
@@ -68,22 +81,23 @@ def run_qemu_schedbench(out_path, timeout=240):
             proc.kill()
         os.close(master)
 
-    lines = []
-    for raw_line in bench_out.replace("\r", "").splitlines():
-        m = METRIC_RE.search(raw_line)
-        if m:
-            lines.append(m.group(0))
+    return collected
 
-    if not lines or "schedbench: DONE" not in bench_out:
-        print(bench_out, file=sys.stderr)
-        print("schedbench did not complete cleanly.", file=sys.stderr)
-        return 1
+
+def run_all(out_path):
+    all_lines = []
+    for idx, batch in enumerate(BATCHES, 1):
+        print(f"Booting xv6 in QEMU (batch {idx}/{len(BATCHES)}: {', '.join(batch)})...", flush=True)
+        lines = run_batch(batch)
+        if lines is None:
+            return 1
+        all_lines.extend(lines)
 
     with open(out_path, "w", encoding="utf-8", newline="\n") as f:
-        for line in lines:
+        for line in all_lines:
             f.write(line + "\n")
 
-    print(f"Saved {len(lines)} records to {out_path}.", flush=True)
+    print(f"Saved {len(all_lines)} records to {out_path}.", flush=True)
     return 0
 
 
@@ -92,7 +106,7 @@ def main():
     if os.name == "nt":
         cmd = ["wsl", "python3", "run_benchmarks.py", out_path]
         sys.exit(subprocess.call(cmd))
-    sys.exit(run_qemu_schedbench(out_path))
+    sys.exit(run_all(out_path))
 
 
 if __name__ == "__main__":
