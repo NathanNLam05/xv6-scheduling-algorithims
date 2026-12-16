@@ -14,5 +14,5 @@
 #define USERSTACK   1                 // user stack pages
 #define PRIORITY_BOOST_INTERVAL 67
 #define TIME_QUANTAM 4
-#define TIME_ALLOTMENT 4
+#define TIME_ALLOTMENT 8
 #define NUM_QUEUES 4
