@@ -9,12 +9,17 @@
 #define MAX_PROCS 26
 
 struct procstats {
-  int arrival;
-  int first_run;
-  int duration;
-  int completion;
+  uint64 arrival;
+  uint64 first_run;
+  uint64 duration;
+  uint64 completion;
   int context_switches;
 };
+
+static const int work[N] = {160000000, 6000000,   100000000,
+                            3000000,   140000000, 15000000};
+static const int tickets[N] = {10, 100, 50, 200, 5, 80};
+static const int nices[N] = {5, -5, 0, -10, 10, 0};
 
 struct algo_info {
   int id;
@@ -22,12 +27,8 @@ struct algo_info {
 };
 
 static const struct algo_info algos[] = {
-  {SCHED_RR,      "RR"},
-  {SCHED_SJF,     "SJF"},
-  {SCHED_FIFO,    "FIFO"},
-  {SCHED_LOTTERY, "LOTTERY"},
-  {SCHED_CFS,     "CFS"},
-  {SCHED_MLFQ,    "MLFQ"},
+  {SCHED_RR, "RR"},           {SCHED_SJF, "SJF"}, {SCHED_FIFO, "FIFO"},
+  {SCHED_LOTTERY, "LOTTERY"}, {SCHED_CFS, "CFS"}, {SCHED_MLFQ, "MLFQ"},
 };
 
 struct job_spec {
@@ -186,6 +187,11 @@ init_many26(void)
     many26_jobs[i].tickets = ticket_table[i % 5];
     many26_jobs[i].nice = nice_table[i % 7];
     many26_jobs[i].io_rounds = 0;
+  for (int i = 0; i < N; i++) {
+    printf("algo=%s pid=%d workload=%d arrival=%ld first_run=%ld duration=%ld "
+           "completion=%ld context_switches=%d\n",
+           algo->name, pids[i], work[i], st[i].arrival, st[i].first_run,
+           st[i].duration, st[i].completion, st[i].context_switches);
   }
 }
 

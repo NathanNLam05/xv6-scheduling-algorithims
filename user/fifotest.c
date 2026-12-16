@@ -5,10 +5,10 @@
 #define N 5
 
 struct procstats {
-  int arrival;
-  int first_run;
-  int duration;
-  int completion;
+  uint64 arrival;
+  uint64 first_run;
+  uint64 duration;
+  uint64 completion;
   int context_switches;
 };
 
@@ -40,9 +40,9 @@ run_jobs(int *work, struct procstats *st)
 
   for (int i = 0; i < N; i++) {
     int turnaround = st[i].completion - st[i].arrival;
-    printf("job %d: work=%d response=%d turnaround=%d waiting=%d runs=%d\n",
+    printf("job %d: work=%d response=%ld turnaround=%d waiting=%ld runs=%d\n",
            i + 1, work[i], st[i].first_run - st[i].arrival, turnaround,
-           turnaround - st[i].duration, st[i].context_switches / 2);
+           turnaround - st[i].duration, st[i].context_switches);
     total += turnaround / N;
   }
   printf("average turnaround=%d\n", total);
@@ -52,7 +52,7 @@ int
 is_fifo(struct procstats *st)
 {
   for (int i = 0; i < N; i++) {
-    if (st[i].context_switches != 2)
+    if (st[i].context_switches != 1)
       return 0;
     if (i > 0 && st[i].first_run < st[i - 1].completion)
       return 0;

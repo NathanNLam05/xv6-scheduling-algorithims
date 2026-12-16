@@ -15,10 +15,10 @@
 // Keep this in sync with struct procstats in kernel/proc.c.  user/user.h
 // only forward-declares the type.
 struct procstats {
-  int arrival;
-  int first_run;
-  int duration;
-  int completion;
+  uint64 arrival;
+  uint64 first_run;
+  uint64 duration;
+  uint64 completion;
   int context_switches;
 };
 
@@ -105,8 +105,8 @@ main(void)
   }
 
   for (int i = 0; i < NCHILD; i++) {
-    printf("pid=%d nice=%d arrival=%d first_run=%d duration=%d "
-           "completion=%d switches=%d\n",
+    printf("pid=%d nice=%d arrival=%ld first_run=%ld duration=%ld "
+           "completion=%ld switches=%d\n",
            pids[i], nicevals[i], stats[i].arrival, stats[i].first_run,
            stats[i].duration, stats[i].completion, stats[i].context_switches);
   }

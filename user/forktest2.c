@@ -7,10 +7,10 @@
 #include "user/user.h"
 //#include <cstdio>
 struct procstats {
-  int arrival;
-  int first_run;
-  int duration;
-  int completion;
+  uint64 arrival;
+  uint64 first_run;
+  uint64 duration;
+  uint64 completion;
   int context_switches;
 };
 
@@ -42,7 +42,7 @@ forktest2(void)
     if (fd >= 0) {
       fprintf(
         fd,
-        "arrival=%d first_run=%d duration=%d completion=%d context_switches=%d\n",
+        "arrival=%ld first_run=%ld duration=%ld completion=%ld context_switches=%d\n",
         results.arrival, results.first_run, results.duration,
         results.completion, results.context_switches);
       close(fd);

@@ -8,10 +8,10 @@
 #define NUM_PROCESS 10
 
 struct procstats {
-  int arrival;
-  int first_run;
-  int duration;
-  int completion;
+  uint64 arrival;
+  uint64 first_run;
+  uint64 duration;
+  uint64 completion;
   int context_switches;
 };
 void
@@ -52,7 +52,7 @@ forktest3(void)
     struct procstats result = results[i];
     fprintf(
       fd,
-      "arrival=%d first_run=%d duration=%d completion=%d context_switches=%d\n",
+      "arrival=%ld first_run=%ld duration=%ld completion=%ld context_switches=%d\n",
       result.arrival, result.first_run, result.duration, result.completion,
       result.context_switches);
   }

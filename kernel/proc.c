@@ -539,10 +539,10 @@ kwait(uint64 addr)
 
 // Scheduling information for the process
 struct procstats {
-  int arrival;
-  int first_run;
-  int duration;
-  int completion;
+  uint64 arrival;
+  uint64 first_run;
+  uint64 duration;
+  uint64 completion;
   int context_switches;
 };
 
@@ -762,7 +762,7 @@ scheduler(void)
 
     if (sched_algo == SCHED_SJF) {
       int best_length = 0;
-      int best_arrival = 0;
+      uint64 best_arrival = 0;
       int best_pid = 0;
 
       for (p = proc; p < &proc[NPROC]; p++) {
@@ -781,7 +781,7 @@ scheduler(void)
         release(&p->lock);
       }
     } else if (sched_algo == SCHED_FIFO) {
-      int best_arrival = 0;
+      uint64 best_arrival = 0;
       int best_pid = 0;
 
       for (p = proc; p < &proc[NPROC]; p++) {
@@ -895,7 +895,6 @@ sched(void)
     panic("sched interruptible");
 
   intena = mycpu()->intena;
-  p->context_switches = p->context_switches + 1;
   swtch(&p->context, &mycpu()->context);
   mycpu()->intena = intena;
 }
