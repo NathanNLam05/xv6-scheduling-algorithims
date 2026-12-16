@@ -895,7 +895,6 @@ sched(void)
     panic("sched interruptible");
 
   intena = mycpu()->intena;
-  p->context_switches = p->context_switches + 1;
   swtch(&p->context, &mycpu()->context);
   mycpu()->intena = intena;
 }

@@ -51,8 +51,8 @@ main(void)
            work[i], st[i].first_run - st[0].arrival,
            st[i].completion - st[0].arrival,
            st[i].completion - st[i].arrival - st[i].duration,
-           st[i].context_switches / 2);
-    if (st[i].context_switches != 2)
+           st[i].context_switches);
+    if (st[i].context_switches != 1)
       once_ok = 0;
 
     for (int j = 0; j < N; j++) {
