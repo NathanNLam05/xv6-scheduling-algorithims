@@ -42,20 +42,41 @@ struct job_spec {
 static int child_pids[MAX_PROCS];
 static struct procstats child_st[MAX_PROCS];
 
+static int
+job_total_work(const struct job_spec *job)
+{
+  return job->io_rounds > 0 ? job->work * job->io_rounds : job->work;
+}
+
+static int
+job_len_value(const struct job_spec *job)
+{
+  int total_work = job_total_work(job);
+  int len = job->job_len_hint > 0 ? job->job_len_hint : total_work;
+  return len > 0 ? len : 1;
+}
+
+static int
+job_tickets_value(const struct job_spec *job)
+{
+  return job->tickets > 0 ? job->tickets : 1;
+}
+
 static void
 print_scenario_results(const char *test_name, const struct algo_info *algo,
                        const struct job_spec *jobs, int n)
 {
   for (int i = 0; i < n; i++) {
-    int reported_work = jobs[i].io_rounds > 0
-                            ? jobs[i].work * jobs[i].io_rounds
-                            : jobs[i].work;
+    int reported_work = job_total_work(&jobs[i]);
+    int job_len = job_len_value(&jobs[i]);
+    int tickets = job_tickets_value(&jobs[i]);
     printf("test=%s algo=%s pid=%d workload=%d arrival=%ld first_run=%ld "
-           "duration=%ld completion=%ld context_switches=%d runnable=%ld\n",
+           "duration=%ld completion=%ld context_switches=%d runnable=%ld "
+           "job_length=%d nice=%d tickets=%d\n",
            test_name, algo->name, child_pids[i], reported_work,
            child_st[i].arrival, child_st[i].first_run, child_st[i].duration,
            child_st[i].completion, child_st[i].context_switches,
-           child_st[i].runnable_time);
+           child_st[i].runnable_time, job_len, jobs[i].nice, tickets);
   }
 }
 
@@ -69,14 +90,10 @@ run_scenario_on_algo(const char *test_name, const struct algo_info *algo,
   }
 
   for (int i = 0; i < n; i++) {
-    int total_work = jobs[i].io_rounds > 0
-                         ? jobs[i].work * jobs[i].io_rounds
-                         : jobs[i].work;
-    int len_hint = jobs[i].job_len_hint > 0 ? jobs[i].job_len_hint : total_work;
     if (algo->id == SCHED_SJF)
-      setjoblen(len_hint > 0 ? len_hint : 1);
+      setjoblen(job_len_value(&jobs[i]));
     if (algo->id == SCHED_LOTTERY)
-      settickets(jobs[i].tickets > 0 ? jobs[i].tickets : 1);
+      settickets(job_tickets_value(&jobs[i]));
 
     child_pids[i] = fork();
     if (child_pids[i] < 0) {
@@ -267,9 +284,9 @@ run_mlfq_worst(void)
     }
 
     if (algo->id == SCHED_SJF)
-      setjoblen(mlfq_worst_jobs[0].work);
+      setjoblen(job_len_value(&mlfq_worst_jobs[0]));
     if (algo->id == SCHED_LOTTERY)
-      settickets(mlfq_worst_jobs[0].tickets);
+      settickets(job_tickets_value(&mlfq_worst_jobs[0]));
 
     child_pids[0] = fork();
     if (child_pids[0] < 0) {
@@ -289,9 +306,9 @@ run_mlfq_worst(void)
 
     for (int k = 1; k < 6; k++) {
       if (algo->id == SCHED_SJF)
-        setjoblen(mlfq_worst_jobs[k].work);
+        setjoblen(job_len_value(&mlfq_worst_jobs[k]));
       if (algo->id == SCHED_LOTTERY)
-        settickets(mlfq_worst_jobs[k].tickets);
+        settickets(job_tickets_value(&mlfq_worst_jobs[k]));
 
       child_pids[k] = fork();
       if (child_pids[k] < 0) {

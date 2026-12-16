@@ -5,42 +5,88 @@ import sys
 WORKLOAD = [10_000_000, 1_000, 500_000_000, 0, 1_240,
             843, 21_111, 4_320, 10_010_000, 32]
 
+_CORE_METRICS_PATTERN = (
+    r"arrival=(?P<arrival>-?\d+)\s+first_run=(?P<first_run>-?\d+)\s+"
+    r"duration=(?P<duration>-?\d+)\s+completion=(?P<completion>-?\d+)\s+"
+    r"context_switches=(?P<switches>-?\d+)"
+    r"(?:\s+runnable=(?P<runnable>-?\d+))?"
+    r"(?:\s+job_length=(?P<job_length>-?\d+))?"
+    r"(?:\s+nice=(?P<nice>-?\d+))?"
+    r"(?:\s+tickets=(?P<tickets>-?\d+))?"
+)
+
 TEST_ALGO_PATTERN = re.compile(
-    r"test=(\S+)\s+algo=(\S+)\s+pid=(\d+)\s+workload=(\d+)\s+"
-    r"arrival=(-?\d+)\s+first_run=(-?\d+)\s+duration=(-?\d+)\s+"
-    r"completion=(-?\d+)\s+context_switches=(-?\d+)(?:\s+runnable=(-?\d+))?"
+    r"test=(?P<test>\S+)\s+algo=(?P<algo>\S+)\s+pid=(?P<pid>\d+)\s+"
+    r"workload=(?P<workload>\d+)\s+" + _CORE_METRICS_PATTERN
 )
 
 ALGO_PATTERN = re.compile(
-    r"algo=(\S+)\s+pid=(\d+)\s+workload=(\d+)\s+"
-    r"arrival=(-?\d+)\s+first_run=(-?\d+)\s+duration=(-?\d+)\s+"
-    r"completion=(-?\d+)\s+context_switches=(-?\d+)(?:\s+runnable=(-?\d+))?"
+    r"algo=(?P<algo>\S+)\s+pid=(?P<pid>\d+)\s+"
+    r"workload=(?P<workload>\d+)\s+" + _CORE_METRICS_PATTERN
 )
 
-LEGACY_PATTERN = re.compile(
-    r"arrival=(-?\d+)\s+first_run=(-?\d+)\s+duration=(-?\d+)\s+"
-    r"completion=(-?\d+)\s+context_switches=(-?\d+)(?:\s+runnable=(-?\d+))?"
-)
+LEGACY_PATTERN = re.compile(_CORE_METRICS_PATTERN)
 
 HEADER = (
-    f"{'PID':>4}  {'Workload':>10}  {'Runtime':>10}  {'Response':>10}  "
-    f"{'Turnaround':>11}  {'Waiting':>10}  {'Runnable':>10}  "
-    f"{'Switches':>8}  {'Run%':>6}"
+    f"{'PID':>4}  {'Workload':>10}  {'JobLen':>10}  {'Nice':>4}  {'Tickets':>7}  "
+    f"{'Runtime':>10}  {'Response':>10}  {'Turnaround':>11}  {'Waiting':>10}  "
+    f"{'Runnable':>10}  {'Switches':>8}  {'Run%':>6}"
 )
+
+
+def _opt_int(val):
+    return int(val) if val is not None else None
+
+
+def _fmt_opt(val, width):
+    return f"{val:>{width}}" if val is not None else f"{'-':>{width}}"
+
+
+def _extract_row(match, pid=None, workload=None):
+    return (
+        pid if pid is not None else int(match.group("pid")),
+        workload if workload is not None else int(match.group("workload")),
+        _opt_int(match.group("job_length")),
+        _opt_int(match.group("nice")),
+        _opt_int(match.group("tickets")),
+        int(match.group("arrival")),
+        int(match.group("first_run")),
+        int(match.group("duration")),
+        int(match.group("completion")),
+        int(match.group("switches")),
+        _opt_int(match.group("runnable")),
+    )
 
 
 def print_table(f, rows):
     f.write(HEADER + "\n")
-    for pid, workload, arrival, first_run, duration, completion, switches, runnable in rows:
+    for (
+        pid,
+        workload,
+        job_length,
+        nice,
+        tickets,
+        arrival,
+        first_run,
+        duration,
+        completion,
+        switches,
+        runnable,
+    ) in rows:
         response = first_run - arrival
         turnaround = completion - arrival
         waiting = turnaround - duration
         run_pct = 100.0 * duration / turnaround if turnaround else 0.0
-        runnable_str = f"{runnable:>10}" if runnable is not None else f"{'-':>10}"
+        response = first_run - arrival
+        turnaround = completion - arrival
+        waiting = turnaround - duration
+        run_pct = 100.0 * duration / turnaround if turnaround else 0.0
         f.write(
-            f"{pid:>4}  {workload:>10}  {duration:>10}  {response:>10}  "
-            f"{turnaround:>11}  {waiting:>10}  {runnable_str}  {switches:>8}  "
-            f"{run_pct:>5.1f}%\n"
+            f"{pid:>4}  {workload:>10}  {_fmt_opt(job_length, 10)}  "
+            f"{_fmt_opt(nice, 4)}  {_fmt_opt(tickets, 7)}  {duration:>10}  "
+            f"{response:>10}  {turnaround:>11}  {waiting:>10}  "
+            f"{_fmt_opt(runnable, 10)}  {switches:>8}  {run_pct:>5.1f}%\n"
+        )
         )
 
 def main(path):
@@ -54,11 +100,7 @@ def main(path):
         for line_number, line in enumerate(f, 1):
             m_ta = TEST_ALGO_PATTERN.search(line)
             if m_ta:
-                test_name, algo = m_ta.group(1), m_ta.group(2)
-                pid, workload, arrival, first_run, duration, completion, switches = map(
-                    int, m_ta.groups()[2:9]
-                )
-                runnable = int(m_ta.group(10)) if m_ta.group(10) is not None else None
+                test_name, algo = m_ta.group("test"), m_ta.group("algo")
                 if test_name not in test_groups:
                     test_groups[test_name] = ({}, [])
                     test_order.append(test_name)
@@ -66,37 +108,23 @@ def main(path):
                 if algo not in algos_map:
                     algos_map[algo] = []
                     algos_list.append(algo)
-                algos_map[algo].append(
-                    (pid, workload, arrival, first_run, duration, completion, switches, runnable)
-                )
+                algos_map[algo].append(_extract_row(m_ta))
                 continue
 
             m_algo = ALGO_PATTERN.search(line)
             if m_algo:
-                algo = m_algo.group(1)
-                pid, workload, arrival, first_run, duration, completion, switches = map(
-                    int, m_algo.groups()[1:8]
-                )
-                runnable = int(m_algo.group(9)) if m_algo.group(9) is not None else None
+                algo = m_algo.group("algo")
                 if algo not in algo_groups:
                     algo_groups[algo] = []
                     algo_order.append(algo)
-                algo_groups[algo].append(
-                    (pid, workload, arrival, first_run, duration, completion, switches, runnable)
-                )
+                algo_groups[algo].append(_extract_row(m_algo))
                 continue
 
             m_leg = LEGACY_PATTERN.search(line)
             if m_leg:
-                arrival, first_run, duration, completion, switches = map(
-                    int, m_leg.groups()[:5]
-                )
-                runnable = int(m_leg.group(6)) if m_leg.group(6) is not None else None
                 idx = len(legacy_rows) + 1
                 wl = WORKLOAD[idx - 1] if idx <= len(WORKLOAD) else 0
-                legacy_rows.append(
-                    (idx, wl, arrival, first_run, duration, completion, switches, runnable)
-                )
+                legacy_rows.append(_extract_row(m_leg, pid=idx, workload=wl))
             elif line.strip():
                 print(f"Skipping unrecognized line {line_number}: {line.rstrip()}",
                       file=sys.stderr)
