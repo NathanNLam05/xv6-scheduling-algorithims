@@ -29,20 +29,19 @@ HEADER = (
 )
 
 
-def print_table(rows):
-    print(HEADER)
+def print_table(f, rows):
+    f.write(HEADER + "\n")
     for pid, workload, arrival, first_run, duration, completion, switches, runnable in rows:
         response = first_run - arrival
         turnaround = completion - arrival
         waiting = turnaround - duration
         run_pct = 100.0 * duration / turnaround if turnaround else 0.0
         runnable_str = f"{runnable:>10}" if runnable is not None else f"{'-':>10}"
-        print(
+        f.write(
             f"{pid:>4}  {workload:>10}  {duration:>10}  {response:>10}  "
             f"{turnaround:>11}  {waiting:>10}  {runnable_str}  {switches:>8}  "
-            f"{run_pct:>5.1f}%"
+            f"{run_pct:>5.1f}%\n"
         )
-
 
 def main(path):
     test_groups = {}
@@ -103,32 +102,36 @@ def main(path):
                       file=sys.stderr)
 
     if test_order:
-        for t_idx, test_name in enumerate(test_order):
-            if t_idx > 0:
-                print()
-            print(f"==================== TEST: {test_name} ====================")
-            algos_map, algos_list = test_groups[test_name]
-            for a_idx, algo in enumerate(algos_list):
-                if a_idx > 0:
-                    print()
-                print(f"=== {algo} ===")
-                print_table(algos_map[algo])
+        with open("logfile_stats.txt", "a", encoding="utf-8") as f:
+            for t_idx, test_name in enumerate(test_order):
+                if t_idx > 0:
+                    f.write("\n")
+                f.write(f"==================== TEST: {test_name} ====================\n")
+                algos_map, algos_list = test_groups[test_name]
+                for a_idx, algo in enumerate(algos_list):
+                    if a_idx > 0:
+                        f.write("\n")
+                    f.write(f"=== {algo} ===\n")
+                    print_table(f, algos_map[algo])
         return
 
     if algo_order:
-        for i, algo in enumerate(algo_order):
-            if i > 0:
-                print()
-            print(f"=== {algo} ===")
-            print_table(algo_groups[algo])
+        with open("logfile_stats.txt", "a", encoding="utf-8") as f:
+            for i, algo in enumerate(algo_order):
+                if i > 0:
+                    f.write("\n")
+                f.write(f"=== {algo} ===\n")
+                print_table(f, algo_groups[algo])
         return
 
     if not legacy_rows:
         print("No scheduling records found.", file=sys.stderr)
         sys.exit(1)
 
-    print_table(legacy_rows)
+    print_table(f, legacy_rows)
 
 
 if __name__ == "__main__":
+    with open("logfile_stats.txt", "w"): # clear logfile stats
+        pass
     main(sys.argv[1] if len(sys.argv) > 1 else "logfile.txt")
