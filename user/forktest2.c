@@ -11,6 +11,7 @@ struct procstats {
   uint64 first_run;
   uint64 duration;
   uint64 completion;
+  uint64 runnable_time;
   int context_switches;
 };
 

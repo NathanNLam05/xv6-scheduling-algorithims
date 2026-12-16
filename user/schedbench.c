@@ -13,6 +13,7 @@ struct procstats {
   uint64 first_run;
   uint64 duration;
   uint64 completion;
+  uint64 runnable_time;
   int context_switches;
 };
 
@@ -75,9 +76,9 @@ run_algo(const struct algo_info *algo)
 
   for (int i = 0; i < N; i++) {
     printf("algo=%s pid=%d workload=%d arrival=%ld first_run=%ld duration=%ld "
-           "completion=%ld context_switches=%d\n",
+           "completion=%ld context_switches=%d runnable=%ld\n",
            algo->name, pids[i], work[i], st[i].arrival, st[i].first_run,
-           st[i].duration, st[i].completion, st[i].context_switches);
+           st[i].duration, st[i].completion, st[i].context_switches, st[i].runnable_time);
   }
 }
 

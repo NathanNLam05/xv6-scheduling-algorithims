@@ -98,6 +98,7 @@ static void
 mark_runnable(struct proc *p)
 {
   p->state = RUNNABLE;
+  p->runnable_start = r_time();
   if (sched_algo == SCHED_CFS) {
     push_off();
     runq_insert(p);
@@ -226,6 +227,7 @@ found:
   p->context_switches = 0;
   p->arrival = r_time();
   p->duration = 0;
+  p->runnable_time = 0;
   p->first_run = -1;
   p->job_length = 1;
   p->tickets = DEFAULT_TICKETS;
@@ -543,6 +545,7 @@ struct procstats {
   uint64 first_run;
   uint64 duration;
   uint64 completion;
+  uint64 runnable_time;
   int context_switches;
 };
 
@@ -573,6 +576,7 @@ sys_childstats(void)
       acquire(&pp->lock);
       stats.arrival = pp->arrival;
       stats.completion = pp->completion;
+      stats.runnable_time = pp->runnable_time;
       stats.duration = pp->duration;
       stats.first_run = pp->first_run;
       stats.context_switches = pp->context_switches;
@@ -684,6 +688,7 @@ dispatch_proc(struct cpu *c, struct proc *p)
   // to release its lock and then reacquire it
   // before jumping back to us.
   p->state = RUNNING;
+  p->runnable_time += r_time() - p->runnable_start;
   c->proc = p;
   uint64 session_start = r_time();
   p->context_switches = p->context_switches + 1;
@@ -921,6 +926,7 @@ yield(void)
     }
   }
   p->state = RUNNABLE;
+  p->runnable_start = r_time();
   sched();
   release(&p->lock);
 }

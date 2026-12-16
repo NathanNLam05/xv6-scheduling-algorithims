@@ -9,6 +9,7 @@ struct procstats {
   uint64 first_run;
   uint64 duration;
   uint64 completion;
+  uint64 runnable_time;
   int context_switches;
 };
 
@@ -40,9 +41,9 @@ run_jobs(int *work, struct procstats *st)
 
   for (int i = 0; i < N; i++) {
     int turnaround = st[i].completion - st[i].arrival;
-    printf("job %d: work=%d response=%ld turnaround=%d waiting=%ld runs=%d\n",
+    printf("job %d: work=%d response=%ld turnaround=%d waiting=%ld runs=%d, runnable=%ld\n",
            i + 1, work[i], st[i].first_run - st[i].arrival, turnaround,
-           turnaround - st[i].duration, st[i].context_switches);
+           turnaround - st[i].duration, st[i].context_switches, st[i].runnable_time);
     total += turnaround / N;
   }
   printf("average turnaround=%d\n", total);

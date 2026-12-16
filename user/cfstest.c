@@ -19,6 +19,7 @@ struct procstats {
   uint64 first_run;
   uint64 duration;
   uint64 completion;
+  uint64 runnable_time;
   int context_switches;
 };
 
@@ -106,9 +107,10 @@ main(void)
 
   for (int i = 0; i < NCHILD; i++) {
     printf("pid=%d nice=%d arrival=%ld first_run=%ld duration=%ld "
-           "completion=%ld switches=%d\n",
-           pids[i], nicevals[i], stats[i].arrival, stats[i].first_run,
-           stats[i].duration, stats[i].completion, stats[i].context_switches);
+       "completion=%ld switches=%d runnable=%ld\n",
+       pids[i], nicevals[i], stats[i].arrival, stats[i].first_run,
+       stats[i].duration, stats[i].completion, stats[i].context_switches,
+       stats[i].runnable_time);
   }
 
   // Basic sanity: every child was scheduled and accumulated CPU time.

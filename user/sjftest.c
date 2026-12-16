@@ -9,6 +9,7 @@ struct procstats {
   uint64 first_run;
   uint64 duration;
   uint64 completion;
+  uint64 runnable_time;
   int context_switches;
 };
 
@@ -47,11 +48,11 @@ main(void)
     wait(0);
 
   for (int i = 0; i < N; i++) {
-    printf("job %d: length=%d start=%ld finish=%ld waiting=%ld runs=%d\n", i + 1,
+    printf("job %d: length=%d start=%ld finish=%ld waiting=%ld runs=%d, runnable=%ld\n", i + 1,
            work[i], st[i].first_run - st[0].arrival,
            st[i].completion - st[0].arrival,
            st[i].completion - st[i].arrival - st[i].duration,
-           st[i].context_switches);
+           st[i].context_switches, st[i].runnable_time);
     if (st[i].context_switches != 1)
       once_ok = 0;
 

@@ -87,6 +87,8 @@ struct proc {
   uint64 first_run;
   uint64 duration;
   uint64 completion;
+  uint64 runnable_time;
+  uint64 runnable_start;
   int context_switches;
 
   // SJF scheduling field
