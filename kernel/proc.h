@@ -83,10 +83,10 @@ struct proc {
   struct spinlock lock;
 
   // Scheduling information for the process
-  int arrival;
-  int first_run;
-  int duration;
-  int completion;
+  uint64 arrival;
+  uint64 first_run;
+  uint64 duration;
+  uint64 completion;
   int context_switches;
 
   // SJF scheduling field

@@ -5,10 +5,10 @@
 #define N 5
 
 struct procstats {
-  int arrival;
-  int first_run;
-  int duration;
-  int completion;
+  uint64 arrival;
+  uint64 first_run;
+  uint64 duration;
+  uint64 completion;
   int context_switches;
 };
 
@@ -47,7 +47,7 @@ main(void)
     wait(0);
 
   for (int i = 0; i < N; i++) {
-    printf("job %d: length=%d start=%d finish=%d waiting=%d runs=%d\n", i + 1,
+    printf("job %d: length=%d start=%ld finish=%ld waiting=%ld runs=%d\n", i + 1,
            work[i], st[i].first_run - st[0].arrival,
            st[i].completion - st[0].arrival,
            st[i].completion - st[i].arrival - st[i].duration,

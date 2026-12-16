@@ -8,10 +8,10 @@
 #define NUM_TEST 6
 
 struct procstats {
-  int arrival;
-  int first_run;
-  int duration;
-  int completion;
+  uint64 arrival;
+  uint64 first_run;
+  uint64 duration;
+  uint64 completion;
   int context_switches;
 };
 void
@@ -48,7 +48,7 @@ lottery_test1(void)
             wait(&pids[i]);
             struct procstats result = results[i];
             printf(
-                "run=%d, workload=%d, tickets=%d, arrival=%d first_run=%d duration=%d completion=%d context_switches=%d\n",
+                "run=%d, workload=%d, tickets=%d, arrival=%ld first_run=%ld duration=%ld completion=%ld context_switches=%d\n",
                 r, workload[i], tickets[r][i], result.arrival, result.first_run, result.duration, result.completion,
                 result.context_switches
             );
