@@ -87,7 +87,6 @@ def print_table(f, rows):
             f"{response:>10}  {turnaround:>11}  {waiting:>10}  "
             f"{_fmt_opt(runnable, 10)}  {switches:>8}  {run_pct:>5.1f}%\n"
         )
-        )
 
 def main(path):
     test_groups = {}
