@@ -908,16 +908,17 @@ sched(void)
 void
 yield(void)
 {
+
+
+  struct proc *p = myproc();
+  acquire(&p->lock);
+  if (sched_algo == SCHED_MLFQ) {
   int time_allotment[NUM_QUEUES] = {0};
   int time_quantum[NUM_QUEUES] = {0};
   for(int i = NUM_QUEUES; i > 0; i--){
     time_allotment[i] = i * TIME_ALLOTMENT;
     time_quantum[i] = i * TIME_QUANTAM;
   }
-
-  struct proc *p = myproc();
-  acquire(&p->lock);
-  if (sched_algo == SCHED_MLFQ) {
     p->mlfq_vruntime += 1;
     p->qruntime += 1;
     if (p->mlfq_vruntime >= time_allotment[p->priority]) {
