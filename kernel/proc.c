@@ -905,9 +905,9 @@ yield(void)
 {
   int time_allotment[NUM_QUEUES] = {0};
   int time_quantum[NUM_QUEUES] = {0};
-  for(int i = 0; i < NUM_QUEUES; i++){
-    time_allotment[i] = (i + 1) * TIME_ALLOTMENT;
-    time_quantum[i] = (i + 1) * TIME_QUANTAM;
+  for(int i = NUM_QUEUES; i > 0; i--){
+    time_allotment[i] = i * TIME_ALLOTMENT;
+    time_quantum[i] = i * TIME_QUANTAM;
   }
 
   struct proc *p = myproc();
